@@ -175,10 +175,10 @@ test("darwin prices the tuned start at q8_0 and the untuned retry at f16", () =>
   });
 
   assert.equal(tuned.contextSize, 131072);
-  assert.equal(untuned.contextSize, 65536, "an f16 cache at the q8_0 context would double the KV");
+  assert.equal(untuned.contextSize, 32768, "the retry may run without flash attention, at f16");
 });
 
-test("other platforms never price q8_0, because they never pass -ctk", () => {
+test("other platforms price f16 without flash attention, because they pass neither -ctk nor -fa", () => {
   for (const platform of ["win32", "linux"]) {
     const { tuned, untuned } = resolveServerContexts({
       gguf: GEMMA_REAL_HEADER,
@@ -186,7 +186,7 @@ test("other platforms never price q8_0, because they never pass -ctk", () => {
       platform,
     });
     assert.equal(tuned.contextSize, untuned.contextSize, platform);
-    assert.equal(tuned.contextSize, 65536, platform);
+    assert.equal(tuned.contextSize, 32768, platform);
   }
 });
 

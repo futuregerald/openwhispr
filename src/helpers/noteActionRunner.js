@@ -17,6 +17,7 @@ const {
   chunkText,
   resolveChunkBudget,
   estimateTokens,
+  MAX_CHUNK_TOKENS,
 } = require("./transcriptPassChunker");
 const { fitUserContextBlock, neutraliseContextMarkers } = require("./userContextBlock.js");
 const {
@@ -133,10 +134,12 @@ async function runNoteAction({
     .filter(Boolean)
     .join("\n\n");
 
+  const singleCallBudget = Math.min(inputBudget, MAX_CHUNK_TOKENS);
+
   // The common case. Kept byte-identical to the pre-multi-pass behaviour.
-  if (estimateTokens(systemPrompt + assembled) <= inputBudget) {
+  if (estimateTokens(systemPrompt + assembled) <= singleCallBudget) {
     const singleCallBlock = fitUserContextBlock(userContext, "general", {
-      budgetTokens: inputBudget,
+      budgetTokens: singleCallBudget,
       reservedTokens: estimateTokens(systemPrompt + assembled),
     });
     const singleCallSystemPrompt = systemPrompt + singleCallBlock;

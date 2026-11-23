@@ -11,25 +11,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Long calls now get the same full meeting notes as short ones: a TL;DR,
-  topics with timestamps, commitments, and gaps and
-  risks. The local model was being given far less working memory than it
-  could safely use, because the app overestimated what that memory costs
-  about three times over. With the estimate corrected it can read a call of two
-  hours or more in one go, depending on how much is said, without using more of your
-  machine's memory than before. Before, any call over about an hour and a
-  half fell back to a shorter summary with no timestamps.
-- Very long notes are given more time to finish, because the model needs
-  several minutes just to read a two-hour transcript before it starts
-  writing.
-
-### Fixed
-
-- If the local model can't use its compact memory format and restarts without
-  it, it now also takes a smaller working memory to match, instead of quietly
-  using twice the memory.
-- The local model's saved conversation cache is capped at 2 GB instead of
-  8 GB.
+- On Apple Silicon Macs, long calls now get the same full meeting notes as
+  short ones: a TL;DR, topics with timestamps, commitments, and gaps and risks.
+  Before, any call over about an hour and a half fell back to a shorter summary
+  with no timestamps. The app was holding the local model to about a quarter of
+  the working memory its own limit allows, because it overestimated what that
+  memory costs about three times over. With the estimate corrected, the model
+  reads a call of two hours or more in one go, depending on how much is said.
+  It uses up to about 1.5 GB for this, up from about 0.5 GB, which is still
+  within the limit the app has always set for it.
+- Notes for very long calls are given more time to finish, because the model
+  needs several minutes just to read a two-hour transcript before it starts
+  writing. If you dictate during those minutes, your dictation may be
+  pasted without the AI cleanup.
+- If writing the full notes for a long call fails, the shorter notes always get
+  at least ten minutes to finish, so a slow attempt can no longer leave the
+  call with no notes at all.
+- On macOS the local model's saved conversation cache is capped at 2 GB, down
+  from 8 GB.
 
 ## [1.41.0] - 2026-11-22
 

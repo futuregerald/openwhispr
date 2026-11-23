@@ -878,11 +878,15 @@ const HOST_PROMPT_CACHE_MIB = 2048;
 const serverCacheType = (platform) => (platform === "darwin" ? "q8_0" : "f16");
 
 function resolveServerContexts({ platform, ...inputs }) {
-  const tuned = resolveContextSize({ ...inputs, cacheType: serverCacheType(platform) });
-  const untuned =
-    serverCacheType(platform) === "f16"
-      ? tuned
-      : resolveContextSize({ ...inputs, cacheType: "f16" });
+  const untuned = resolveContextSize({ ...inputs, cacheType: "f16", flashAttention: false });
+  const tuned =
+    platform === "darwin"
+      ? resolveContextSize({
+          ...inputs,
+          cacheType: serverCacheType(platform),
+          flashAttention: true,
+        })
+      : untuned;
   return { tuned, untuned };
 }
 

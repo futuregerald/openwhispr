@@ -3349,3 +3349,40 @@ test("the debrief survives past ten minutes when its prefill estimate earns the 
   );
   assert.match(enhancedWrites(mocks)[0].enhanced_content, /^## TL;DR/);
 });
+
+test("a debrief that failed late still leaves the chunked path its ten minutes", async () => {
+  const mocks = debriefMocks(DEBRIEF_SEGMENTS);
+  const realNow = Date.now;
+  let offsetMs = 0;
+  debriefInference(mocks, {
+    onCall: (text) => {
+      if (!isKindPrompt(text)) return;
+      offsetMs = 28 * 60 * 1000;
+      const err = new Error("Local inference kept failing: timed out");
+      err.code = "LOCAL_MULTIPASS_FAILED";
+      throw err;
+    },
+  });
+
+  const { PostCallPipelineManager } = await import("../../src/helpers/postCallPipelineManager.js");
+  process.env.NOTE_FORMATTING_PROVIDER = "local";
+  process.env.NOTE_FORMATTING_MODEL = "gemma-4-e4b";
+  const manager = buildManager(PostCallPipelineManager, mocks, {
+    resolveModelContext: async () => ({ contextSize: 32768, isGpuBackend: true }),
+  });
+  let fallbackDeadlineMs = null;
+  manager._generateNotesInPasses = async ({ deadlineMs }) => {
+    fallbackDeadlineMs = deadlineMs;
+    return "## Summary\nchunked notes";
+  };
+  Date.now = () => realNow() + offsetMs;
+  try {
+    await manager.runSingleStep(1, "notes");
+  } finally {
+    Date.now = realNow;
+    delete process.env.NOTE_FORMATTING_PROVIDER;
+    delete process.env.NOTE_FORMATTING_MODEL;
+  }
+
+  assert.ok(fallbackDeadlineMs >= 10 * 60 * 1000, `the fallback got ${fallbackDeadlineMs} ms`);
+});

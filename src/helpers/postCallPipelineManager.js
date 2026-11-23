@@ -196,7 +196,6 @@ const DEBRIEF_PROPAGATED_ERROR_CODES = new Set(["LOCAL_INFERENCE_ABORTED"]);
 // One budget for the notes step as a whole, so attempting the debrief first can
 // never add to the worst case the chunked path already had on its own.
 const NOTES_TOTAL_BUDGET_MS = 30 * 60 * 1000;
-const NOTES_MIN_FALLBACK_BUDGET_MS = 60 * 1000;
 const NOTES_CHUNKED_RESERVE_MS = 10 * 60 * 1000;
 const DEBRIEF_PREFILL_TOKENS_PER_SECOND = 200;
 const DEBRIEF_TIME_MARGIN = 1.5;
@@ -1038,7 +1037,7 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
       // so trying the better notes first can never make the worst case worse than
       // it was before this existed.
       const remainingMs = Math.max(
-        NOTES_MIN_FALLBACK_BUDGET_MS,
+        NOTES_CHUNKED_RESERVE_MS,
         NOTES_TOTAL_BUDGET_MS - (Date.now() - startedAt)
       );
       return this._generateNotesInPasses({

@@ -52,9 +52,11 @@ function resolveContextSize({
   requested,
   availableMemBytes,
   cacheType,
+  flashAttention = true,
 } = {}) {
   const priceAt = (contextSize) =>
-    kvCacheBytes(gguf, contextSize, { cacheType }) + computeBufferBytes(contextSize, { cacheType });
+    kvCacheBytes(gguf, contextSize, { cacheType }) +
+    computeBufferBytes(contextSize, { cacheType, flashAttention, headCount: gguf?.headCount });
   const shareOfTotal = Math.floor((totalMemBytes || 0) * MEMORY_SHARE);
 
   const bounds = [shareOfTotal - modelFileBytes];

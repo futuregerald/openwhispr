@@ -148,4 +148,5 @@ module.exports = {
   resolveChunkBudget,
   estimateTokens,
   CHUNK_SHARE,
+  MAX_CHUNK_TOKENS,
 };

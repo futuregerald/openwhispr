@@ -66,6 +66,8 @@ const KV_BYTES_PER_ELEMENT = { f16: 2, q8_0: 34 / 32 };
 const DEFAULT_CACHE_TYPE = "f16";
 const COMPUTE_BASE_BYTES = { f16: 145 * 1024 * 1024, q8_0: 135 * 1024 * 1024 };
 const COMPUTE_BYTES_PER_TOKEN = 2048;
+const NO_FLASH_COMPUTE_BASE_BYTES = 180 * 1024 * 1024;
+const NO_FLASH_SCORE_BYTES_PER_HEAD_TOKEN = 2048;
 
 const knownCacheType = (cacheType) =>
   Object.hasOwn(KV_BYTES_PER_ELEMENT, cacheType ?? "") ? cacheType : DEFAULT_CACHE_TYPE;
@@ -222,7 +224,11 @@ function readGgufMetadata(modelPath) {
         : undefined;
     if (kvLayerCount !== undefined) geometry.kvLayerCount = kvLayerCount;
     if (swaPattern !== null) {
-      geometry.swaLayerCount = swaPattern.slice(0, kvLayerCount ?? swaPattern.length).filter(Boolean).length;
+      const cachedPrefix =
+        kvLayerCount !== undefined && swaPattern.length === geometry.blockCount
+          ? kvLayerCount
+          : swaPattern.length;
+      geometry.swaLayerCount = swaPattern.slice(0, cachedPrefix).filter(Boolean).length;
     }
 
     if (!hasSaneGeometry(geometry)) return null;
@@ -308,8 +314,13 @@ function kvBytesPerToken(gguf, { cacheType } = {}) {
   return globalLayers * globalBytesPerCell;
 }
 
-function computeBufferBytes(contextSize, { cacheType } = {}) {
-  return COMPUTE_BASE_BYTES[knownCacheType(cacheType)] + COMPUTE_BYTES_PER_TOKEN * contextSize;
+function computeBufferBytes(contextSize, { cacheType, flashAttention = true, headCount } = {}) {
+  if (flashAttention) {
+    return COMPUTE_BASE_BYTES[knownCacheType(cacheType)] + COMPUTE_BYTES_PER_TOKEN * contextSize;
+  }
+  const heads = isPositiveInt(headCount) ? headCount : 0;
+  const perToken = COMPUTE_BYTES_PER_TOKEN * 2 + NO_FLASH_SCORE_BYTES_PER_HEAD_TOKEN * heads;
+  return NO_FLASH_COMPUTE_BASE_BYTES + perToken * contextSize;
 }
 
 /**

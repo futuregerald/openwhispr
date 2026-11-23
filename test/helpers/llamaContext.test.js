@@ -936,3 +936,34 @@ test("the budget invariant holds for both cache types across machines", () => {
     }
   }
 });
+
+// Without flash attention the server materialises the attention scores, and the
+// compute buffer grows ten times faster: measured on the same Gemma file with
+// -fa off and an f16 cache (b9763, -lv 4). KV 512 + SWA 150 + compute 661.01 +
+// 108.01 = 1431.0 MiB at 32768; 1024 + 150 + 1237.01 + 172.01 = 2583.0 at 65536.
+// The untuned retry exists because -fa may be unsupported, so it must be priced
+// this way, and so must every platform that never asks for flash attention.
+const MEASURED_NO_FLASH_F16_MIB = { 32768: 1431.0, 65536: 2583.0 };
+
+test("without flash attention the attention scores are priced too", () => {
+  for (const ctx of [32768, 65536]) {
+    const priced =
+      kvCacheBytes(GEMMA_REAL, ctx) +
+      computeBufferBytes(ctx, { flashAttention: false, headCount: GEMMA_REAL.headCount });
+    const measured = MEASURED_NO_FLASH_F16_MIB[ctx] * MIB;
+    assert.ok(priced >= measured, `@${ctx}: ${priced / MIB} MiB under ${measured / MIB}`);
+    assert.ok(priced <= measured * 1.02, `@${ctx}: ${priced / MIB} MiB over by >2%`);
+  }
+});
+
+test("the logged machine without flash attention keeps the 32768 it has today", () => {
+  const r = resolveContextSize({
+    gguf: GEMMA_REAL,
+    ...LOGGED_MACHINE,
+    cacheType: "f16",
+    flashAttention: false,
+  });
+
+  assert.equal(r.contextSize, 32768);
+  assert.ok(r.estimatedKvBytes <= r.kvBudgetBytes);
+});
