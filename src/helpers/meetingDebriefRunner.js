@@ -182,4 +182,4 @@ async function runMeetingDebrief({
   };
 }
 
-module.exports = { runMeetingDebrief };
+module.exports = { runMeetingDebrief, DEBRIEF_DEFAULT_DEADLINE_MS: DEFAULT_DEADLINE_MS };

@@ -135,3 +135,15 @@ test("chunkText splits an oversized single paragraph", () => {
   assert.ok(chunks.length > 1);
   assert.ok(within(chunks, 50));
 });
+
+// At 131072 the share rule alone gives 58,982-token chunks: one extraction pass
+// would prefill for ~4-6 minutes on a busy machine, past llama-server's 300 s
+// request timeout, and three timeouts end the notes step with nothing.
+test("resolveChunkBudget caps a chunk at 32768 tokens however large the context", () => {
+  for (const contextSize of [131072, 262144]) {
+    const { inputBudget, chunkBudget } = resolveChunkBudget({ contextSize });
+    assert.equal(chunkBudget, 32768, `ctx ${contextSize}`);
+    assert.equal(inputBudget, Math.floor(contextSize * 0.6), "the compose budget is not capped");
+  }
+  assert.equal(resolveChunkBudget({ contextSize: 32768 }).chunkBudget, 14745, "today's size is unchanged");
+});

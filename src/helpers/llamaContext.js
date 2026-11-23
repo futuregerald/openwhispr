@@ -9,7 +9,7 @@
  * registry), so this module ignores both and decides from the model's own
  * geometry and the machine's memory.
  */
-const { kvBytesPerToken, kvCacheBytes } = require("./ggufMetadata");
+const { kvBytesPerToken, kvCacheBytes, computeBufferBytes } = require("./ggufMetadata");
 
 const MIN_CONTEXT = 2048;
 const FALLBACK_CONTEXT = 8192;
@@ -51,7 +51,10 @@ function resolveContextSize({
   modelFileBytes = 0,
   requested,
   availableMemBytes,
+  cacheType,
 } = {}) {
+  const priceAt = (contextSize) =>
+    kvCacheBytes(gguf, contextSize, { cacheType }) + computeBufferBytes(contextSize, { cacheType });
   const shareOfTotal = Math.floor((totalMemBytes || 0) * MEMORY_SHARE);
 
   const bounds = [shareOfTotal - modelFileBytes];
@@ -121,7 +124,7 @@ function resolveContextSize({
   // A search rather than a division: on a sliding-window model the cache is not
   // linear in the context, so `budget / bytesPerToken` would be meaningless.
   let affordableContext = roundDownToPowerOfTwo(gguf.contextLength);
-  while (affordableContext > MIN_CONTEXT && kvCacheBytes(gguf, affordableContext) > kvBudgetBytes) {
+  while (affordableContext > MIN_CONTEXT && priceAt(affordableContext) > kvBudgetBytes) {
     affordableContext /= 2;
   }
 
@@ -129,14 +132,14 @@ function resolveContextSize({
   // the caller's budget check reject oversized prompts. `source` says so, since
   // "we chose 2048" and "2048 is more than this machine can hold" need different
   // answers from whoever reads the log.
-  const belowFloor = kvCacheBytes(gguf, MIN_CONTEXT) > kvBudgetBytes;
+  const belowFloor = priceAt(MIN_CONTEXT) > kvBudgetBytes;
   const contextSize = Math.max(affordableContext, MIN_CONTEXT);
 
   return {
     contextSize,
     trainedContext: gguf.contextLength,
-    kvBytesPerToken: kvBytesPerToken(gguf),
-    estimatedKvBytes: kvCacheBytes(gguf, contextSize),
+    kvBytesPerToken: kvBytesPerToken(gguf, { cacheType }),
+    estimatedKvBytes: priceAt(contextSize),
     kvBudgetBytes,
     floorApplied,
     source: belowFloor

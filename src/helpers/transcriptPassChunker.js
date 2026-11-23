@@ -18,12 +18,13 @@ const CHUNK_SHARE = 0.75;
 // A ~15k-token prefill takes minutes on CPU and blows llama-server's per-request
 // timeout. Smaller chunks cost more passes but each one completes.
 const CPU_CHUNK_DIVISOR = 4;
+const MAX_CHUNK_TOKENS = 32768;
 
 const estimateTokens = estimatePromptTokens;
 
 function resolveChunkBudget({ contextSize, isGpuBackend = true }) {
   const inputBudget = Math.floor(contextSize * PROMPT_SHARE);
-  const base = Math.floor(inputBudget * CHUNK_SHARE);
+  const base = Math.min(Math.floor(inputBudget * CHUNK_SHARE), MAX_CHUNK_TOKENS);
   const chunkBudget = isGpuBackend ? base : Math.floor(base / CPU_CHUNK_DIVISOR);
   return { inputBudget, chunkBudget };
 }

@@ -62,7 +62,13 @@ const hasSaneGeometry = (gguf) => {
   return true;
 };
 
-const KV_BYTES_PER_ELEMENT = 2; // llama.cpp defaults to an f16 KV cache
+const KV_BYTES_PER_ELEMENT = { f16: 2, q8_0: 34 / 32 };
+const DEFAULT_CACHE_TYPE = "f16";
+const COMPUTE_BASE_BYTES = { f16: 145 * 1024 * 1024, q8_0: 135 * 1024 * 1024 };
+const COMPUTE_BYTES_PER_TOKEN = 2048;
+
+const knownCacheType = (cacheType) =>
+  Object.hasOwn(KV_BYTES_PER_ELEMENT, cacheType ?? "") ? cacheType : DEFAULT_CACHE_TYPE;
 
 // GGUF value type ids → byte width. Strings (8) and arrays (9) are length-prefixed.
 const SCALAR_WIDTHS = { 0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4, 7: 1, 10: 8, 11: 8, 12: 8 };
@@ -94,8 +100,7 @@ function createReader(buf) {
       offset += len;
       return value;
     },
-    /** Counts the `true` entries of a bool array, leaving the cursor past it. */
-    countTrueInBoolArray() {
+    readBoolArray() {
       const elementType = this.u32();
       const count = Number(this.u64());
       if (elementType !== 7) {
@@ -103,12 +108,10 @@ function createReader(buf) {
         return null;
       }
       if (remaining() < count) throw new RangeError("truncated");
-      let trueCount = 0;
-      for (let i = 0; i < count; i += 1) {
-        if (buf.readUInt8(offset + i) !== 0) trueCount += 1;
-      }
+      const values = [];
+      for (let i = 0; i < count; i += 1) values.push(buf.readUInt8(offset + i) !== 0);
       offset += count;
-      return trueCount;
+      return values;
     },
     skipValue(type) {
       if (type === 8) {
@@ -175,8 +178,10 @@ function readGgufMetadata(modelPath) {
       "attention.key_length_swa": "keyLengthSwa",
       "attention.value_length_swa": "valueLengthSwa",
       "attention.sliding_window": "slidingWindow",
+      "attention.shared_kv_layers": "sharedKvLayers",
     };
     const WANTED = { ...REQUIRED, ...OPTIONAL };
+    let swaPattern = null;
 
     for (let i = 0; i < kvCount; i += 1) {
       const key = reader.str();
@@ -190,8 +195,7 @@ function readGgufMetadata(modelPath) {
       if (key.startsWith("tokenizer.")) break;
 
       if (key.endsWith(".attention.sliding_window_pattern") && type === 9) {
-        const swaLayerCount = reader.countTrueInBoolArray();
-        if (swaLayerCount !== null) found.swaLayerCount = swaLayerCount;
+        swaPattern = reader.readBoolArray();
         continue;
       }
 
@@ -211,14 +215,24 @@ function readGgufMetadata(modelPath) {
       return null;
     }
 
-    if (!hasSaneGeometry(found)) return null;
+    const { sharedKvLayers, ...geometry } = found;
+    const kvLayerCount =
+      isPositiveInt(sharedKvLayers) && sharedKvLayers < geometry.blockCount
+        ? geometry.blockCount - sharedKvLayers
+        : undefined;
+    if (kvLayerCount !== undefined) geometry.kvLayerCount = kvLayerCount;
+    if (swaPattern !== null) {
+      geometry.swaLayerCount = swaPattern.slice(0, kvLayerCount ?? swaPattern.length).filter(Boolean).length;
+    }
+
+    if (!hasSaneGeometry(geometry)) return null;
 
     // Fewer embedding dimensions than attention heads describes a model that
     // cannot exist, and floors to a head dimension of zero.
-    const headDim = Math.floor(found.embeddingLength / found.headCount);
+    const headDim = Math.floor(geometry.embeddingLength / geometry.headCount);
     if (!isPositiveInt(headDim)) return null;
 
-    return { swaLayerCount: 0, ...found, headDim };
+    return { swaLayerCount: 0, ...geometry, headDim };
   } catch {
     return null;
   } finally {
@@ -236,10 +250,15 @@ function readGgufMetadata(modelPath) {
 // cache is sized from the window and the batch, not from n_ctx, so an error here
 // costs a fixed number of megabytes and can never run away with the context.
 const SWA_SEQ_ALLOWANCE = 4;
-const SWA_BATCH_ALLOWANCE = 2048;
+const SWA_BATCH_ALLOWANCE = 512;
 
-const bytesPerCell = (gguf, keyDim, valueDim) =>
-  gguf.headCountKv * (keyDim + valueDim) * KV_BYTES_PER_ELEMENT;
+const bytesPerCell = (gguf, keyDim, valueDim, cacheType) =>
+  gguf.headCountKv * (keyDim + valueDim) * KV_BYTES_PER_ELEMENT[knownCacheType(cacheType)];
+
+const cachedLayerCount = (gguf) =>
+  isPositiveInt(gguf.kvLayerCount) && gguf.kvLayerCount <= gguf.blockCount
+    ? gguf.kvLayerCount
+    : gguf.blockCount;
 
 /**
  * Splits the layers into the ones whose cache grows with n_ctx and the ones
@@ -249,13 +268,14 @@ const bytesPerCell = (gguf, keyDim, valueDim) =>
  * layers as sliding when they really grow is the one error that would under-count
  * the cache, and under-counting is what puts the machine into swap.
  */
-function kvGeometry(gguf) {
+function kvGeometry(gguf, cacheType) {
   // `??` keeps a literal 0, and headDim is a floored division: embedding_length
   // 2560 over head_count 4096 is 0, which would price both sides of every cell at
   // nothing and make the full trained context look free.
   const headDim = gguf.headDim ?? Math.floor(gguf.embeddingLength / gguf.headCount);
   const keyLength = gguf.keyLength || headDim;
   const valueLength = gguf.valueLength || keyLength;
+  const layers = cachedLayerCount(gguf);
 
   const slidingWindow = gguf.slidingWindow ?? 0;
   // A pattern that disagrees with block_count describes a model that cannot exist,
@@ -265,27 +285,31 @@ function kvGeometry(gguf) {
   // ~14GB allocation that stalled a machine in August. Distrusting the split
   // outright prices every layer as growing, which fails towards a small context.
   const claimedSwaLayers = gguf.swaLayerCount ?? 0;
-  const trustworthy =
-    slidingWindow > 0 && claimedSwaLayers >= 0 && claimedSwaLayers <= gguf.blockCount;
+  const trustworthy = slidingWindow > 0 && claimedSwaLayers >= 0 && claimedSwaLayers <= layers;
   const swaLayers = trustworthy ? claimedSwaLayers : 0;
 
   return {
     slidingWindow,
     swaLayers,
-    globalLayers: gguf.blockCount - swaLayers,
-    globalBytesPerCell: bytesPerCell(gguf, keyLength, valueLength),
+    globalLayers: layers - swaLayers,
+    globalBytesPerCell: bytesPerCell(gguf, keyLength, valueLength, cacheType),
     swaBytesPerCell: bytesPerCell(
       gguf,
       gguf.keyLengthSwa || keyLength,
-      gguf.valueLengthSwa || valueLength
+      gguf.valueLengthSwa || valueLength,
+      cacheType
     ),
   };
 }
 
 /** Bytes of KV cache each token of context costs — the part that grows. */
-function kvBytesPerToken(gguf) {
-  const { globalLayers, globalBytesPerCell } = kvGeometry(gguf);
+function kvBytesPerToken(gguf, { cacheType } = {}) {
+  const { globalLayers, globalBytesPerCell } = kvGeometry(gguf, cacheType);
   return globalLayers * globalBytesPerCell;
+}
+
+function computeBufferBytes(contextSize, { cacheType } = {}) {
+  return COMPUTE_BASE_BYTES[knownCacheType(cacheType)] + COMPUTE_BYTES_PER_TOKEN * contextSize;
 }
 
 /**
@@ -298,13 +322,13 @@ function kvBytesPerToken(gguf) {
  * Treating all 42 as growing over-stated the cache 6.3x and collapsed the
  * resolved context to the floor.
  */
-function kvCacheBytes(gguf, contextSize) {
+function kvCacheBytes(gguf, contextSize, { cacheType } = {}) {
   // Zero reads as "cannot be priced" to resolveContextSize, which then treats the
   // model as it treats an unreadable header: a small fixed context.
   if (!hasSaneGeometry(gguf)) return 0;
 
   const { slidingWindow, swaLayers, globalLayers, globalBytesPerCell, swaBytesPerCell } =
-    kvGeometry(gguf);
+    kvGeometry(gguf, cacheType);
 
   const swaCells = Math.min(
     contextSize,
@@ -325,4 +349,4 @@ function kvCacheBytes(gguf, contextSize) {
   return Number.isNaN(total) ? 0 : Number.POSITIVE_INFINITY;
 }
 
-module.exports = { readGgufMetadata, kvBytesPerToken, kvCacheBytes };
+module.exports = { readGgufMetadata, kvBytesPerToken, kvCacheBytes, computeBufferBytes };
