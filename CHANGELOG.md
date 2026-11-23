@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.42.0] - 2026-11-23
+
+### Changed
+
+- Long calls now get the same full meeting notes as short ones: a TL;DR,
+  topics with timestamps, commitments, and gaps and
+  risks. The local model was being given far less working memory than it
+  could safely use, because the app overestimated what that memory costs
+  about three times over. With the estimate corrected it can read a call of two
+  hours or more in one go, depending on how much is said, without using more of your
+  machine's memory than before. Before, any call over about an hour and a
+  half fell back to a shorter summary with no timestamps.
+- Very long notes are given more time to finish, because the model needs
+  several minutes just to read a two-hour transcript before it starts
+  writing.
+
+### Fixed
+
+- If the local model can't use its compact memory format and restarts without
+  it, it now also takes a smaller working memory to match, instead of quietly
+  using twice the memory.
+- The local model's saved conversation cache is capped at 2 GB instead of
+  8 GB.
+
 ## [1.41.0] - 2026-11-22
 
 ### Changed
