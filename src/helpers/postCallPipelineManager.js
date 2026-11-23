@@ -1,5 +1,6 @@
 const fs = require("fs");
 const { digestGeneratedNotes } = require("./generatedNotesDigest");
+const { normaliseGeneratedNotes } = require("./formatGeneratedNotes");
 const debugLogger = require("./debugLogger");
 const { computeTranscriptDiff } = require("./transcriptDiff");
 const { retranscribeNoteTranscript } = require("./retranscribeNoteTranscript");
@@ -100,6 +101,7 @@ One short paragraph: purpose of this meeting, who was there (list all speakers b
 
 ## Topics Covered
 ${meetingType.template}
+Do not write an action items or next steps list here; the Action Items section below covers them.
 
 ## Decisions & Open Items
 - **Decided:** [list decisions]
@@ -430,9 +432,10 @@ class PostCallPipelineManager {
   }
 
   _generatedNotesUpdate(value) {
+    const content = normaliseGeneratedNotes(value);
     return {
-      enhanced_content: value,
-      enhanced_generated_hash: digestGeneratedNotes(value),
+      enhanced_content: content,
+      enhanced_generated_hash: digestGeneratedNotes(content),
     };
   }
 

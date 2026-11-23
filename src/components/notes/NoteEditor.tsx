@@ -1172,15 +1172,18 @@ export default function NoteEditor({
                 }
               />
             ) : viewMode === "transcript" && hasMeetingTranscript ? (
-              <RichTextEditor value={effectiveTranscript} disabled />
+              <RichTextEditor key="transcript" value={effectiveTranscript} disabled />
             ) : viewMode === "enhanced" && enhancement ? (
               <RichTextEditor
+                key="enhanced"
+                decorateTimestamps
                 value={enhancement.content}
                 onChange={handleEnhancedChange}
                 editorRef={editorRef}
               />
             ) : (
               <RichTextEditor
+                key="content"
                 value={note.content}
                 onChange={handleContentChange}
                 editorRef={editorRef}

@@ -2667,7 +2667,7 @@
       "namePlaceholder": "z.B. Sprint-Retrospektive",
       "templateLabel": "Notizvorlage",
       "templatePlaceholder": "Anweisungen, wie die KI die Meeting-Notizen strukturieren soll...",
-      "actionItemsNote": "Ein Abschnitt mit Aktionspunkten wird automatisch hinzugefügt, wenn Ihre Vorlage ihn nicht erwähnt.",
+      "actionItemsNote": "Aktionspunkte werden automatisch in einem eigenen Abschnitt gesammelt, Sie müssen sie nicht anfordern.",
       "cancel": "Abbrechen",
       "save": "Speichern",
       "saving": "Speichern..."

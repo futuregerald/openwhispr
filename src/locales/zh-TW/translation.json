@@ -2667,7 +2667,7 @@
       "namePlaceholder": "例如，衝刺回顧",
       "templateLabel": "筆記範本",
       "templatePlaceholder": "AI應如何組織會議筆記的說明...",
-      "actionItemsNote": "如果您的範本未提及，將自動包含行動事項部分。",
+      "actionItemsNote": "行動事項會自動彙整到獨立的部分，您不需要在範本中另外要求。",
       "cancel": "取消",
       "save": "儲存",
       "saving": "儲存中..."

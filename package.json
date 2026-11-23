@@ -1,6 +1,6 @@
 {
   "name": "open-whispr",
-  "version": "1.40.0",
+  "version": "1.41.0",
   "description": "A desktop dictation application using whisper.cpp for speech-to-text transcription",
   "main": "main.js",
   "private": true,
@@ -151,6 +151,7 @@
     "@tiptap/extension-placeholder": "3.22.5",
     "@tiptap/extension-task-item": "3.22.5",
     "@tiptap/extension-task-list": "3.22.5",
+    "@tiptap/pm": "3.22.5",
     "@tiptap/react": "3.22.5",
     "@tiptap/starter-kit": "3.22.5",
     "ai": "^6.0.116",

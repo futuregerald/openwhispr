@@ -248,11 +248,44 @@ test("topicsInstruction uses the meeting type template when there is one", () =>
   assert.equal(topicsInstruction(""), generic);
   assert.equal(topicsInstruction("   "), generic);
 
-  // The templated form reuses the generic instruction's own **My read:** clause,
-  // capitalised because it now opens a sentence.
   const clause = templated.slice(templated.indexOf("Then a line starting"));
   assert.ok(clause.startsWith("Then a line starting **My read:**"));
-  assert.ok(generic.endsWith(clause[0].toLowerCase() + clause.slice(1)));
+  assert.ok(
+    generic.endsWith(clause.slice(0, clause.indexOf(" Do not write")).replace(/^Then/, "then"))
+  );
+});
+
+test("a templated Topics instruction guides rather than replaces the structure", () => {
+  const templated = topicsInstruction("### Rounds\n- who was in the room");
+  assert.match(templated, /\[mm:ss\]/);
+  assert.match(templated, /decisions made \(or None\)/);
+  assert.match(templated, /still open/);
+  assert.match(templated, /Do not write an action items or next steps list here/);
+  assert.ok(templated.indexOf("### Rounds") < templated.indexOf("**My read:**"));
+});
+
+test("the per-topic subsection rule is added only when the template has no ### of its own", () => {
+  const sectioned = topicsInstruction("### Rounds\n- who was in the room");
+  assert.ok(!sectioned.includes("One ### subsection per distinct topic"));
+
+  const plain = topicsInstruction("Cover what was agreed and why.");
+  assert.ok(plain.includes("One ### subsection per distinct topic"));
+  assert.ok(plain.indexOf("Cover what was agreed") < plain.indexOf("One ### subsection"));
+});
+
+test("the section tail limits quote length, scopes repetition to the section and bans citation runs", () => {
+  assert.match(SECTION_PROMPT_TAIL, /at most 15/);
+  assert.match(SECTION_PROMPT_TAIL, /Never quote the same line twice within this section/);
+  assert.match(SECTION_PROMPT_TAIL, /one \[mm:ss\] per bracket/);
+  assert.match(SECTION_PROMPT_TAIL, /Short paragraphs, three sentences at most/);
+  assert.doesNotMatch(SECTION_PROMPT_TAIL, /heading/i);
+});
+
+test("TL;DR and Recommendations cite and do not quote", () => {
+  for (const name of ["tldr", "recommendations"]) {
+    const section = SECTIONS.find((entry) => entry.name === name);
+    assert.match(section.instruction, /Cite \[mm:ss\]; do not quote\./, name);
+  }
 });
 
 test("PROBES and SECTIONS are well-formed and carry no personal name", () => {

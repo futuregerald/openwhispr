@@ -5,6 +5,7 @@ import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Markdown } from "tiptap-markdown";
+import { TimestampDecorations } from "../../utils/timestampDecorationPlugin.js";
 import { cn } from "../lib/utils";
 
 interface RichTextEditorProps {
@@ -14,6 +15,7 @@ interface RichTextEditorProps {
   className?: string;
   disabled?: boolean;
   editorRef?: MutableRefObject<Editor | null>;
+  decorateTimestamps?: boolean;
 }
 
 export function RichTextEditor({
@@ -23,6 +25,7 @@ export function RichTextEditor({
   className,
   disabled,
   editorRef,
+  decorateTimestamps,
 }: RichTextEditorProps) {
   const internalValueRef = useRef(value);
   const suppressUpdateRef = useRef(false);
@@ -45,6 +48,7 @@ export function RichTextEditor({
         transformPastedText: true,
         transformCopiedText: true,
       }),
+      ...(decorateTimestamps ? [TimestampDecorations] : []),
     ],
     content: value,
     editable: !disabled,

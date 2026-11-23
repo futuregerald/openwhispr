@@ -118,7 +118,7 @@
     },
     "tldr": {
       "prompt": "prompts/mp/section-app.md",
-      "instruction": "3-5 bullets for someone who reads nothing else. Bold topic first, then what happened and why it matters to you. Draw on TAKEAWAY, UNASKED, VERDICT, RISKS and WHY NOW. Put anything time-sensitive last, marked **[Urgent]**.",
+      "instruction": "3-5 bullets for someone who reads nothing else. Bold topic first, then what happened and why it matters to you. Draw on TAKEAWAY, UNASKED, VERDICT, RISKS and WHY NOW. Put anything time-sensitive last, marked **[Urgent]**. Cite [mm:ss]; do not quote.",
       "heading": "## TL;DR",
       "temperature": 0.3,
       "max_tokens": 500
@@ -174,7 +174,7 @@
     },
     "recommendations": {
       "prompt": "prompts/mp/section-app.md",
-      "instruction": "At most 3 numbered, concrete next steps for you, each with a timeframe (today, this week, before the next conversation). Base them on the most important gaps and risks.",
+      "instruction": "At most 3 numbered, concrete next steps for you, each with a timeframe (today, this week, before the next conversation). Base them on the most important gaps and risks. Cite [mm:ss]; do not quote.",
       "heading": "## Recommendations",
       "temperature": 0.3,
       "max_tokens": 500

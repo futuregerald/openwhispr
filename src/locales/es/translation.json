@@ -2667,7 +2667,7 @@
       "namePlaceholder": "ej., Retrospectiva de Sprint",
       "templateLabel": "Plantilla de notas",
       "templatePlaceholder": "Instrucciones sobre cómo la IA debe estructurar las notas de la reunión...",
-      "actionItemsNote": "Se incluye automáticamente una sección de Elementos de Acción si tu plantilla no la menciona.",
+      "actionItemsNote": "Los elementos de acción se recopilan automáticamente en su propia sección, así que no hace falta pedirlos.",
       "cancel": "Cancelar",
       "save": "Guardar",
       "saving": "Guardando..."

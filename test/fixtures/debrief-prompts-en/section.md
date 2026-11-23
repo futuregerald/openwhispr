@@ -23,3 +23,7 @@ Rules:
 - Leave out anything that has nothing to report; never write sentences like "there were no unasked questions".
 - A commitment belongs to the person who said they would do it ("I'll send you..." belongs to the speaker).
 - Plain, direct language. No filler. No tables, horizontal rules or block quotes.
+- Short paragraphs, three sentences at most. Prefer bullets for more than two parallel points; one idea per bullet.
+- Bold the subject of a bullet where it helps: "- **Hiring:** ...".
+- Quote only the few words that carry the point (at most 15); otherwise paraphrase without quotation marks. Never quote the same line twice within this section.
+- Put a citation at the end of the sentence it supports, one [mm:ss] per bracket: "[12:04] [18:30]", never "[12:04, 18:30]".
