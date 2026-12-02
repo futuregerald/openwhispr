@@ -99,6 +99,41 @@ test("runs steps in order: retranscribe -> classify -> title -> notes", async ()
   }
 });
 
+for (const [label, invoke] of [
+  ["run", (m) => m.run(1)],
+  ["runSingleStep", (m) => m.runSingleStep(1, "title")],
+]) {
+  test(`${label} announces pipeline:running before anything else, even for a missing note`, async () => {
+    const { PostCallPipelineManager } =
+      await import("../../src/helpers/postCallPipelineManager.js");
+    for (const noteExists of [true, false]) {
+      const mocks = createMocks();
+      if (!noteExists) mocks.databaseManager.getNote = () => null;
+      process.env.NOTE_FORMATTING_PROVIDER = "openai";
+      process.env.NOTE_FORMATTING_MODEL = "gpt-5.5";
+      try {
+        const manager = new PostCallPipelineManager({
+          broadcast: mocks.broadcast,
+          databaseManager: mocks.databaseManager,
+          whisperManager: mocks.whisperManager,
+          diarizationManager: mocks.diarizationManager,
+          inference: mocks.inference,
+          convertToWav: mocks.convertToWav,
+        });
+        await invoke(manager);
+      } finally {
+        delete process.env.NOTE_FORMATTING_PROVIDER;
+        delete process.env.NOTE_FORMATTING_MODEL;
+      }
+      const first = mocks.events.find((e) => e.channel === "post-call-pipeline-status");
+      assert.deepEqual(
+        { noteId: first.noteId, step: first.step, status: first.status },
+        { noteId: 1, step: "pipeline", status: "running" }
+      );
+    }
+  });
+}
+
 test("stops pipeline on error and emits error status", async () => {
   const { PostCallPipelineManager } = await import("../../src/helpers/postCallPipelineManager.js");
   const mocks = createMocks();

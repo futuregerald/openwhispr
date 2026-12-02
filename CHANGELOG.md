@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.42.1] - 2026-12-02
+
+### Fixed
+
+- The processing bar at the bottom of the window no longer shows a finished
+  meeting as still processing. After a re-transcription kept your original
+  transcript, the bar could keep a spinner and a timer running for that meeting
+  for hours, and count finished or failed meetings as queued. It now shows only
+  work that is running or waiting, and a meeting you reprocess or retry starts
+  its timer from zero.
+
 ## [1.42.0] - 2026-11-23
 
 ### Changed

@@ -266,6 +266,7 @@ class PostCallPipelineManager {
   }
 
   async run(noteId, options = {}) {
+    this._emitStatus(noteId, "pipeline", "running");
     const note = this._db.getNote(noteId);
     if (!note) {
       this._emitStatus(noteId, "retranscribe", "error", "Note not found");
@@ -349,6 +350,7 @@ class PostCallPipelineManager {
   }
 
   async runSingleStep(noteId, step, options = {}) {
+    this._emitStatus(noteId, "pipeline", "running");
     const note = this._db.getNote(noteId);
     if (!note) {
       this._emitStatus(noteId, step, "error", "Note not found");
