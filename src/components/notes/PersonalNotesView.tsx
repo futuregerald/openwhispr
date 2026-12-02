@@ -80,6 +80,9 @@ import {
 import { useNotesOnboarding } from "../../hooks/useNotesOnboarding";
 import NotesOnboarding from "./NotesOnboarding";
 import { isRegenerableNoteTitle } from "../../helpers/regenerableNoteTitle";
+import { createNoteSaveQueue } from "../../helpers/noteSaveQueue";
+
+type NoteUpdateFields = Parameters<typeof window.electronAPI.updateNote>[1];
 
 const FOLDER_INPUT_CLASS =
   "w-full h-6 bg-foreground/5 dark:bg-white/5 rounded px-2 text-xs text-foreground outline-none border border-primary/30 focus:border-primary/50";
@@ -122,8 +125,25 @@ export default function PersonalNotesView({
   const [newNoteFolderId, setNewNoteFolderId] = useState<string>("");
   const [isCreatingNewNoteFolder, setIsCreatingNewNoteFolder] = useState(false);
   const [newNoteFolderName, setNewNoteFolderName] = useState("");
-  const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const enhancedSaveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const saveQueue = useMemo(
+    () =>
+      createNoteSaveQueue<NoteUpdateFields>({
+        write: async (noteId, fields) => {
+          setIsSaving(true);
+          try {
+            const result = await window.electronAPI.updateNote(noteId, fields);
+            if (!result || result.success === false) {
+              throw new Error("Note update was not applied");
+            }
+          } finally {
+            setIsSaving(false);
+          }
+        },
+        delayMs: 1000,
+        onError: (err) => logger.warn("Failed to save note", { error: err.message }, "notes"),
+      }),
+    []
+  );
   const activeNoteRef = useRef<number | null>(null);
   const linkedStartInFlightRef = useRef(false);
   const [syncedNoteId, setSyncedNoteIdState] = useState<number | null>(null);
@@ -386,133 +406,77 @@ export default function PersonalNotesView({
     await storeStopRecording();
   }, []);
 
-  const flushPendingEnhancedSave = useCallback(() => {
-    if (!enhancedSaveTimeoutRef.current) return;
-    clearTimeout(enhancedSaveTimeoutRef.current);
-    enhancedSaveTimeoutRef.current = null;
-    const noteId = activeNoteRef.current;
-    const content = localEnhancedContentRef.current;
-    if (noteId == null || content == null) return;
-    void window.electronAPI?.updateNote?.(noteId, { enhanced_content: content });
-  }, []);
-
   useEffect(() => {
     if (activeNote && activeNote.id !== activeNoteRef.current) {
-      // --- Switching notes ---
-      // 1. Capture old note state before anything changes
-      const oldNoteId = activeNoteRef.current;
-      const oldTitle = localTitleRef.current;
-      const oldContent = localContentRef.current;
-      const hadPendingSave = !!saveTimeoutRef.current;
+      saveQueue.flush();
 
-      // 2. Clear all pending timers
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
-        saveTimeoutRef.current = null;
-      }
-      flushPendingEnhancedSave();
-
-      // 3. Switch to new note IMMEDIATELY (no await, eliminates race window)
       markNoteAsSynced(activeNote.id);
       setLocalTitle(activeNote.title);
       setLocalContent(activeNote.content);
       setLocalEnhancedContent(activeNote.enhanced_content ?? null);
-      // Also update refs directly so callbacks are correct before next render
       localTitleRef.current = activeNote.title;
       localContentRef.current = activeNote.content;
-
-      // 4. Flush old note data fire-and-forget (uses captured values, not refs)
-      if (hadPendingSave && oldNoteId) {
-        window.electronAPI
-          .updateNote(oldNoteId, { title: oldTitle, content: oldContent })
-          .catch((err: unknown) => {
-            logger.warn(
-              "Failed to flush note on switch",
-              { error: (err as Error).message },
-              "notes"
-            );
-          });
-      }
-    } else if (activeNote && activeNote.id === activeNoteRef.current && !saveTimeoutRef.current) {
-      // External update (e.g. AI chat tool) — resync only when no user save is pending
+      localEnhancedContentRef.current = activeNote.enhanced_content ?? null;
+    } else if (
+      activeNote &&
+      activeNote.id === activeNoteRef.current &&
+      !saveQueue.hasPending(activeNote.id)
+    ) {
       if (activeNote.title !== localTitleRef.current) setLocalTitle(activeNote.title);
       if (activeNote.content !== localContentRef.current) setLocalContent(activeNote.content);
       if ((activeNote.enhanced_content ?? null) !== localEnhancedContentRef.current) {
-        if (enhancedSaveTimeoutRef.current) {
-          flushPendingEnhancedSave();
-        } else {
-          setLocalEnhancedContent(activeNote.enhanced_content ?? null);
-        }
+        setLocalEnhancedContent(activeNote.enhanced_content ?? null);
       }
     } else if (!activeNote) {
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
-        saveTimeoutRef.current = null;
-      }
-      flushPendingEnhancedSave();
+      saveQueue.flush();
       markNoteAsSynced(null);
       setLocalTitle("");
       setLocalContent("");
       setLocalEnhancedContent(null);
     }
-  }, [activeNote, flushPendingEnhancedSave]);
-
-  const debouncedSave = useCallback((noteId: number, title: string, content: string) => {
-    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-    saveTimeoutRef.current = setTimeout(async () => {
-      saveTimeoutRef.current = null;
-      setIsSaving(true);
-      try {
-        await window.electronAPI.updateNote(noteId, { title, content });
-      } catch (err) {
-        logger.warn("Failed to save note", { error: (err as Error).message }, "notes");
-      } finally {
-        setIsSaving(false);
-      }
-    }, 1000);
-  }, []);
+  }, [activeNote, saveQueue]);
 
   useEffect(() => {
+    const flushOnUnload = () => saveQueue.flush();
+    window.addEventListener("beforeunload", flushOnUnload);
     return () => {
-      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-      flushPendingEnhancedSave();
+      window.removeEventListener("beforeunload", flushOnUnload);
+      saveQueue.flush();
     };
-  }, [flushPendingEnhancedSave]);
+  }, [saveQueue]);
 
   const handleTitleChange = useCallback(
-    (title: string) => {
-      setLocalTitle(title);
-      if (activeNoteRef.current)
-        debouncedSave(activeNoteRef.current, title, localContentRef.current);
+    (noteId: number, title: string) => {
+      if (noteId === activeNoteRef.current) {
+        setLocalTitle(title);
+        localTitleRef.current = title;
+      }
+      saveQueue.schedule(noteId, { title });
     },
-    [debouncedSave]
+    [saveQueue]
   );
 
   const handleContentChange = useCallback(
-    (content: string) => {
-      setLocalContent(content);
-      if (activeNoteRef.current)
-        debouncedSave(activeNoteRef.current, localTitleRef.current, content);
+    (noteId: number, content: string) => {
+      if (noteId === activeNoteRef.current) {
+        setLocalContent(content);
+        localContentRef.current = content;
+      }
+      saveQueue.schedule(noteId, { content });
     },
-    [debouncedSave]
+    [saveQueue]
   );
 
-  const handleEnhancedContentChange = useCallback((content: string) => {
-    setLocalEnhancedContent(content);
-    localEnhancedContentRef.current = content;
-    if (!activeNoteRef.current) return;
-    const noteId = activeNoteRef.current;
-    if (enhancedSaveTimeoutRef.current) clearTimeout(enhancedSaveTimeoutRef.current);
-    enhancedSaveTimeoutRef.current = setTimeout(async () => {
-      enhancedSaveTimeoutRef.current = null;
-      setIsSaving(true);
-      try {
-        await window.electronAPI.updateNote(noteId, { enhanced_content: content });
-      } finally {
-        setIsSaving(false);
+  const handleEnhancedContentChange = useCallback(
+    (noteId: number, content: string) => {
+      if (noteId === activeNoteRef.current) {
+        setLocalEnhancedContent(content);
+        localEnhancedContentRef.current = content;
       }
-    }, 1000);
-  }, []);
+      saveQueue.schedule(noteId, { enhanced_content: content });
+    },
+    [saveQueue]
+  );
 
   const handleNewNote = useCallback(async () => {
     if (!activeFolderId) return;
@@ -584,14 +548,11 @@ export default function PersonalNotesView({
 
   const handleDelete = useCallback(
     async (id: number) => {
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
-        saveTimeoutRef.current = null;
-      }
+      saveQueue.cancel(id);
       await window.electronAPI.deleteNote(id);
       loadFolders();
     },
-    [loadFolders]
+    [loadFolders, saveQueue]
   );
 
   const handleMoveToFolder = useCallback(
