@@ -153,14 +153,14 @@
     },
     "dynamics": {
       "prompt": "prompts/mp/section-app.md",
-      "instruction": "Bullets. Use DRIVER, PRIORITIES, STYLE, CANDOR and READINGS: who drove, what each person's questions reveal, hedges or careful wording (quoted exactly), and anything you said that was candid, sensitive or inconsistent and that you may want to reconsider sharing (quoted exactly).",
+      "instruction": "Bullets. Use DRIVER, PRIORITIES, STYLE, CANDOR and READINGS: who drove, what each person's questions reveal, hedges or careful wording (quoted exactly), and anything you said that was candid, sensitive or inconsistent and that you may want to reconsider sharing (quoted exactly). Skip small talk and personal chit-chat; candid means something said about the work or the people that you may not want repeated.",
       "heading": "## Dynamics & Subtext",
       "temperature": 0.3,
       "max_tokens": 700
     },
     "commitments": {
       "prompt": "prompts/mp/section-app.md",
-      "instruction": "Checkboxes from COMMITMENTS and the transcript, including small ones like sending questions later. Format: - [ ] **Name:** action \u2014 deadline if stated \u2014 confidence High/Medium/Low with a few words of why. If there were none, write: None made.",
+      "instruction": "Checkboxes from COMMITMENTS and the transcript, including small ones like sending questions later. Format: - [ ] **Name:** action \u2014 deadline if stated \u2014 confidence High/Medium/Low with a few words of why. If there were none, write: None made. Saying when you are free, and things already done during the meeting, are not commitments.",
       "heading": "## Commitments",
       "temperature": 0.3,
       "max_tokens": 400

@@ -1,6 +1,7 @@
 const fs = require("fs");
 const { digestGeneratedNotes } = require("./generatedNotesDigest");
 const { normaliseGeneratedNotes } = require("./formatGeneratedNotes");
+const { buildTypedNotesPrompt, GENERIC_NOTES_PROMPT, TITLE_PROMPT } = require("./notesPrompts");
 const debugLogger = require("./debugLogger");
 const { computeTranscriptDiff } = require("./transcriptDiff");
 const { retranscribeNoteTranscript } = require("./retranscribeNoteTranscript");
@@ -26,6 +27,7 @@ const {
   SECTIONS,
   buildSectionPrompt,
   debriefSystemPrompt,
+  gapsInstruction,
   renderDebriefTranscript,
   resolveRecorderLabel,
   topicsInstruction,
@@ -86,91 +88,6 @@ function localizedTitlePlaceholders() {
   return cachedTitlePlaceholders;
 }
 
-function buildTypedNotesPrompt(meetingType) {
-  return `You are a sharp, thorough meeting notes assistant that captures not just what was said, but what it means. You will receive a transcript with speaker labels.
-
-Meeting type: ${meetingType.name}
-
-Produce notes in the following structure. Start with the standard sections, then follow the type-specific template.
-
-## TL;DR
-3-5 bullets. Lead each with **topic in bold**, then what happened + the "so what." Flag urgent items last with **[Urgent]**.
-
-## Meeting Overview
-One short paragraph: purpose of this meeting, who was there (list all speakers by name), and overall tone.
-
-## Topics Covered
-${meetingType.template}
-Do not write an action items or next steps list here; the Action Items section below covers them.
-
-## Decisions & Open Items
-- **Decided:** [list decisions]
-- **Still open:** [list unresolved items]
-
-## Action Items
-Use checkboxes. Attribute to the responsible person. Include deadlines if mentioned.
-- [ ] **[Person]:** [Specific action] — [deadline if stated]
-
-## Key Takeaways
-2-3 sentences of honest analysis: implications, risks, soft commitments, things carefully avoided or left unsaid.
-
-FORMAT RULES (strict):
-- Do NOT repeat the meeting title — the app already shows it.
-- Do NOT use tables, horizontal rules, or block quotes.
-- Use markdown headings (##, ###) and bullet points for scannability.
-- Keep the tone professional but direct. Capture meaning and sentiment, not just words.
-- Refer to each person by exactly the label the transcript uses. Never present a \`Speaker N\` label and a name as one identity. If someone is named only in what was said, write it as \`Speaker 3 (introduced themselves as Jay)\` so the reader can see the name came from the conversation and not from voice identification.
-- Preserve important quotes or commitments verbatim when they carry weight.`;
-}
-
-const GENERIC_NOTES_PROMPT = `You are a sharp, thorough meeting notes assistant that captures not just what was said, but what it means. You will receive a transcript with speaker labels.
-
-Produce notes in the following structure. Every section is mandatory — omit a section ONLY if it truly has zero content.
-
-## TL;DR
-3-5 bullets maximum. Written for someone who will read nothing else.
-- Lead each bullet with the **topic in bold**, then what happened + the "so what" (not just "discussed X" but "discussed X, agreed to Y, [Person] needs to do Z")
-- If there's a time-sensitive item, flag it last with **[Urgent]**
-
-## Meeting Overview
-One short paragraph: what was the purpose of this meeting, who was there (list all speakers by name), and the overall tone (e.g., collaborative, tense, productive, exploratory). This orients the reader.
-
-## Topics Covered
-One subsection per distinct topic. Order by importance, not chronology.
-
-For each topic:
-### [Topic Name]
-**What was discussed:** Concise summary — who said what, positions taken, information shared. Use speaker names.
-**Decisions made:** Bullet list of decisions, or "None" if the topic was discussed but nothing was decided.
-**Open questions:** Anything unresolved, deferred, or needing follow-up.
-
-## Decisions & Open Items
-Quick-reference summary:
-- **Decided:** [list decisions made]
-- **Still open:** [list unresolved items, deferred questions]
-
-## Action Items
-Use checkboxes. Attribute each item to the responsible person where clear. Include deadlines if mentioned.
-- [ ] **[Person]:** [Specific action] — [deadline if stated]
-
-## Key Takeaways
-2-3 sentences of honest analysis: What does this meeting mean? What are the implications? Are there risks, soft commitments, or things that were carefully avoided? This is the "read between the lines" section — note hedging, enthusiasm gaps, or topics that probably should have been raised but weren't.
-
-FORMAT RULES (strict):
-- Do NOT repeat the meeting title — the app already shows it.
-- Do NOT use tables, horizontal rules, or block quotes.
-- Use markdown headings (##, ###) and bullet points for scannability.
-- Keep the tone professional but direct. Capture meaning and sentiment, not just words.
-- Consolidate repeated points — don't echo every utterance.
-- Refer to each person by exactly the label the transcript uses. Never present a \`Speaker N\` label and a name as one identity. If someone is named only in what was said, write it as \`Speaker 3 (introduced themselves as Jay)\` so the reader can see the name came from the conversation and not from voice identification.
-- Preserve important quotes or specific commitments verbatim when they carry weight.`;
-
-const TITLE_PROMPT = `Generate a concise 3-8 word title for this meeting. Return ONLY the title text, nothing else — no quotes, no prefix, no explanation.
-
-You are given a participant roster and excerpts from the beginning, middle and end of the meeting. Use all of it. The opening minutes are usually greetings, logistics and audio checks, and almost never describe what the meeting was actually for.
-
-When the meeting is between two people, name the other person — "1:1 with Mike" beats "Discussion About Projects". Never present a \`Speaker N\` label and a name as one identity, and never put a bare \`Speaker N\` in a title; if nobody is identified by name, describe the subject instead.`;
-
 // Must not become a flat number. The title step is fatal to the run
 // (`if (titleResult.error) return;`) and a local model refuses a prompt over
 // `contextSize * PROMPT_SHARE` -- 1228 tokens at the 2048 floor -- so a fixed
@@ -226,12 +143,22 @@ const DEBRIEF_WORST_CASE_ANALYSIS = "x".repeat(
   )
 );
 
+const DEBRIEF_GAPS_SECTION = "gaps";
+
+function debriefSectionInstructionCandidates(meetingTypeTemplate) {
+  return SECTIONS.flatMap((section) => {
+    if (section.name === DEBRIEF_TOPICS_SECTION) return [topicsInstruction(meetingTypeTemplate)];
+    if (section.name === DEBRIEF_GAPS_SECTION) {
+      return [gapsInstruction("interview"), gapsInstruction("other")];
+    }
+    return [section.instruction];
+  });
+}
+
 function longestDebriefSectionInstruction(meetingTypeTemplate) {
-  return SECTIONS.map((section) =>
-    section.name === DEBRIEF_TOPICS_SECTION
-      ? topicsInstruction(meetingTypeTemplate)
-      : section.instruction
-  ).reduce((longest, instruction) => (instruction.length > longest.length ? instruction : longest));
+  return debriefSectionInstructionCandidates(meetingTypeTemplate).reduce((longest, instruction) =>
+    instruction.length > longest.length ? instruction : longest
+  );
 }
 
 const debriefSubStageFor = (phase) => (phase === "writing" ? "writing" : "analyzing");
@@ -1175,6 +1102,10 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
           failedProbes: result.failedProbes,
           unverifiedQuotes: result.unverifiedQuotes,
           invalidTimestamps: result.invalidTimestamps,
+          removedActionItems: result.removedActionItems,
+          dedupedCommitments: result.dedupedCommitments,
+          reanchoredCitations: result.reanchoredCitations,
+          droppedSentences: result.droppedSentences,
           contextSize,
           largestPromptTokens,
           requestTimeoutMs: timing.requestTimeoutMs,
@@ -1336,4 +1267,6 @@ module.exports = {
   localizedTitlePlaceholders,
   DEBRIEF_PROPAGATED_ERROR_CODES,
   debriefTiming,
+  debriefSectionInstructionCandidates,
+  longestDebriefSectionInstruction,
 };

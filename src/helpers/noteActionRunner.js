@@ -44,6 +44,7 @@ Rules:
 - Quote rather than paraphrase. Preserve exact numbers, names and wording.
 - Do not summarise, interpret, or add anything not present in this section.
 - Omit a heading entirely if this section has nothing under it.
+- When a line says "I", the owner is that line's speaker label.
 - No preamble and no closing remarks.`;
 
 const FOLD_PROMPT = `You are merging several extracts from one meeting into a single extract. Keep the same headings. Preserve every decision, action item with its owner and deadline, figure, name and quote exactly as written. Remove only literal duplicates. Do not summarise or shorten anything that is not a duplicate.`;

@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.43.0] - 2026-12-02
+
+### Changed
+
+- Meeting notes now list each action item once. When the Commitments section
+  has a checklist, an action list under Topics, the TL;DR or Gaps & Risks is
+  removed only for the items Commitments already has; an item Commitments is
+  missing is added to Commitments instead of being lost. Recommendations are
+  never touched. Two items count as the same only when their words match
+  closely and they do not differ in a name, a number or a date; items with
+  different owners are never merged. If Commitments has nothing to list, the
+  action list under Topics stays.
+- The notes are told to refer to each speaker by exactly the label in the
+  transcript and to attribute words only to the label on their line. A name
+  that someone only mentioned is written as "Speaker 3 (introduced themselves
+  as Jay)" instead of being given to a speaker as if it were theirs.
+- For meetings that are not interviews, Gaps & Risks is told to leave out
+  greetings, personal life, holidays and scheduling chatter, and to keep only
+  points that could change a decision, a deadline, an owner, money, a customer
+  or a risk. Dynamics & Subtext skips small talk, and Commitments no longer
+  counts "I'm free on Sunday" or something already done during the meeting.
+- When the notes quote someone and the timestamp right after the quote is not
+  where those words were said, that timestamp is moved to the moment they were
+  said, as long as the words appear in exactly one place in the transcript.
+  A bracket listing several times, such as [03:38, 10:36], is split into one
+  bracket per time only when every time is a real moment in the transcript.
+- Sentences that say there were no questions or outcomes in the notes' own
+  filler wording are removed unless they cite a moment. A sentence that
+  mentions "in the analysis notes" is removed. The notes' own working labels
+  (for example UNASKED or DRIVER) are removed where they appear as a bold or
+  colon heading, in brackets, or after "Per", and the rest of the line stays.
+- Shorter notes for calls too long for the full format: a repeated Action Items
+  section is merged into one, and an item is dropped only when it is an exact
+  copy of one already listed; other lines under it stay where they were.
+  Repeated section headings are merged by moving the second copy's lines under
+  the first, dropping only list items that are exactly equal. Empty headings
+  are removed, except ones that carry text such as "Decision: go with vendor
+  A", and the instruction lines the model sometimes copied into its answer (for
+  example "Use checkboxes. Attribute to the responsible person.") are removed.
+  When the model lists action items for a stretch of a long call, "I" is now
+  read as the person speaking that line.
+
 ## [1.42.2] - 2026-12-02
 
 ### Fixed

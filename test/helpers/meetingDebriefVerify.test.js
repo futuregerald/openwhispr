@@ -77,7 +77,12 @@ test("an apostrophe is not a quotation delimiter", () => {
 
 test("an empty body is returned untouched", () => {
   const r = verifyDebriefSection("", TRANSCRIPT);
-  assert.deepEqual(r, { text: "", unverifiedQuotes: 0, invalidTimestamps: 0 });
+  assert.deepEqual(r, {
+    text: "",
+    unverifiedQuotes: 0,
+    invalidTimestamps: 0,
+    reanchoredCitations: 0,
+  });
 });
 
 test("a real citation survives", () => {
@@ -212,4 +217,149 @@ test("a malformed stamp is left alone rather than guessed at", () => {
 test("a removed citation leaves no trailing whitespace behind", () => {
   const r = verifyDebriefSection("- nested [07:13]\n- next", TRANSCRIPT);
   assert.equal(r.text, "- nested\n- next");
+});
+
+const CALL_169 = [
+  "[03:38] speaker_0: A request from Alain about the planting plan.",
+  "[10:28] speaker_2: I can give the Thursday planting plan this week.",
+  "[12:06] speaker_1: We need to look at the soil once more.",
+  "[12:20] speaker_2: Yep, I can do it today.",
+].join("\n");
+
+test("a clock comma run is split and each stamp validated", () => {
+  const r = verifyDebriefSection("Both were discussed [12:06, 12:20].", CALL_169);
+  assert.equal(r.text, "Both were discussed [12:06] [12:20].");
+  assert.equal(r.invalidTimestamps, 0);
+});
+
+test("a comma run with one element that names no turn is left alone", () => {
+  const body = "The Thursday planting plan [03:38, 10:36].";
+  const r = verifyDebriefSection(body, CALL_169);
+  assert.equal(r.text, body);
+  assert.equal(r.invalidTimestamps, 0);
+});
+
+test("a bracketed pair of clock times that are not turns is prose, not citations", () => {
+  const body = "We meet again at [9:30, 10:00] tomorrow.";
+  assert.equal(verifyDebriefSection(body, CALL_169).text, body);
+  assert.equal(verifyDebriefSection(body, "").text, body);
+});
+
+test("a bracket that is not made only of clocks is untouched", () => {
+  for (const body of ["See [a, b] here.", "See [1, 2] here.", "See [Speaker 1, 2] here."]) {
+    assert.equal(verifyDebriefSection(body, CALL_169).text, body);
+  }
+});
+
+const REANCHOR_TRANSCRIPT = [
+  "[22:57] speaker_0: Our best bet is to bring in a gardener from outside and test the soil.",
+  "[25:49] speaker_1: Let us talk about the bed names instead of the paths.",
+  "[30:00] speaker_2: We could ship it next week if nothing slips again.",
+].join("\n");
+
+test("a quote cited at a turn without it is re-cited to the one turn that holds it", () => {
+  const r = verifyDebriefSection(
+    'They said "bring in a gardener from outside and test the soil" [25:49].',
+    REANCHOR_TRANSCRIPT
+  );
+  assert.equal(r.text, 'They said "bring in a gardener from outside and test the soil" [22:57].');
+  assert.equal(r.reanchoredCitations, 1);
+  assert.equal(r.invalidTimestamps, 0);
+});
+
+test("a quote already cited at the turn that holds it is not touched", () => {
+  const body = 'They said "bring in a gardener from outside and test the soil" [22:57].';
+  const r = verifyDebriefSection(body, REANCHOR_TRANSCRIPT);
+  assert.equal(r.text, body);
+  assert.equal(r.reanchoredCitations, 0);
+});
+
+test("a quote whose citation names no turn is re-cited to its turn rather than stripped", () => {
+  const r = verifyDebriefSection(
+    'They said "ship it next week if nothing slips again" [29:00].',
+    REANCHOR_TRANSCRIPT
+  );
+  assert.equal(r.text, 'They said "ship it next week if nothing slips again" [30:00].');
+  assert.equal(r.invalidTimestamps, 0);
+});
+
+test("a quote that matches two turns is not re-cited", () => {
+  const transcript = [
+    "[01:00] speaker_0: we should ship it next week for sure.",
+    "[02:00] speaker_1: Agreed.",
+    "[03:00] speaker_2: we should ship it next week for sure.",
+    "[04:00] speaker_1: Fine.",
+  ].join("\n");
+  const body = 'It was said "we should ship it next week for sure" [04:00].';
+  const r = verifyDebriefSection(body, transcript);
+  assert.equal(r.text, body);
+  assert.equal(r.reanchoredCitations, 0);
+});
+
+test("a quote repeated across a run of one speaker's turns is re-cited to the run's first turn", () => {
+  const transcript = [
+    "[01:00] speaker_0: we should ship it next week for sure.",
+    "[01:40] speaker_0: Honestly we should ship it next week for sure.",
+    "[05:00] speaker_1: Okay.",
+  ].join("\n");
+  const r = verifyDebriefSection(
+    'It was said "we should ship it next week for sure" [05:00].',
+    transcript
+  );
+  assert.equal(r.text, 'It was said "we should ship it next week for sure" [01:00].');
+  assert.equal(r.reanchoredCitations, 1);
+});
+
+test("a stamp spoken aloud inside a turn is not an anchor", () => {
+  const transcript = [
+    "[01:00] speaker_0: Meet me at [22:57] and bring the soil people in from outside.",
+    "[05:00] speaker_1: Okay.",
+  ].join("\n");
+  const r = verifyDebriefSection('"bring the soil people in from outside" [05:00]', transcript);
+  assert.equal(r.text, '"bring the soil people in from outside" [01:00]');
+  assert.equal(r.invalidTimestamps, 0);
+});
+
+test("a stamp after the next opening quote is out of scope and never re-pointed", () => {
+  const body =
+    'First "bring in a gardener from outside and test the soil" then "we could ship it next week if nothing slips again" [30:00].';
+  const r = verifyDebriefSection(body, REANCHOR_TRANSCRIPT);
+  assert.equal(r.text, body);
+  assert.equal(r.reanchoredCitations, 0);
+});
+
+test("a stamp on the next line is out of scope", () => {
+  const body = '"bring in a gardener from outside and test the soil"\n- other point [25:49]';
+  assert.equal(verifyDebriefSection(body, REANCHOR_TRANSCRIPT).text, body);
+});
+
+test("a quote with no citation is never given one", () => {
+  const body = 'They said "bring in a gardener from outside and test the soil".';
+  assert.equal(verifyDebriefSection(body, REANCHOR_TRANSCRIPT).text, body);
+});
+
+test("a bracket that starts with a clock but is not all clocks is untouched", () => {
+  const body = "See [12:06, notes] here.";
+  assert.equal(verifyDebriefSection(body, CALL_169).text, body);
+});
+
+test("a stamp after the quote's own sentence, past a semicolon, is not re-pointed", () => {
+  const body =
+    '- Dana admitted "we shipped it in March, two weeks late"; you asked what slipped [01:35].';
+  const r = verifyDebriefSection(body, TRANSCRIPT);
+  assert.equal(r.text, body);
+  assert.equal(r.reanchoredCitations, 0);
+});
+
+test("a stamp that follows words after the quote is not treated as its citation", () => {
+  const body = 'Dana said "we shipped it in March, two weeks late" and then you asked [01:35].';
+  assert.equal(verifyDebriefSection(body, TRANSCRIPT).text, body);
+});
+
+test("a stamp joined to the quote by a connector is still its citation", () => {
+  const r = verifyDebriefSection(
+    'Dana said "we shipped it in March, two weeks late" at [01:35].',
+    TRANSCRIPT
+  );
+  assert.equal(r.text, 'Dana said "we shipped it in March, two weeks late" at [00:42].');
 });

@@ -3421,3 +3421,46 @@ test("a debrief that failed late still leaves the chunked path its ten minutes",
 
   assert.ok(fallbackDeadlineMs >= 10 * 60 * 1000, `the fallback got ${fallbackDeadlineMs} ms`);
 });
+
+test("the debrief notice carries the post-processing counters", async () => {
+  const debugLogger = require("../../src/helpers/debugLogger");
+  const notices = [];
+  const original = debugLogger.notice;
+  debugLogger.notice = (message, data) => notices.push({ message, data });
+  try {
+    const mocks = debriefMocks(DEBRIEF_SEGMENTS);
+    debriefInference(mocks, {
+      section:
+        "- We shipped it in March [02:20].\n- There were no questions announced that were never asked.",
+    });
+    await runDebriefNotes(mocks);
+  } finally {
+    debugLogger.notice = original;
+  }
+
+  const notice = notices.find(
+    (n) => n.message === "Pipeline: notes generated as a meeting debrief"
+  );
+  assert.ok(notice, "the debrief did not run");
+  for (const key of [
+    "removedActionItems",
+    "dedupedCommitments",
+    "reanchoredCitations",
+    "droppedSentences",
+  ]) {
+    assert.equal(typeof notice.data[key], "number", `${key} is missing from the notice`);
+  }
+  assert.ok(notice.data.droppedSentences > 0);
+});
+
+test("the debrief fit check measures both Gaps instructions", () => {
+  const {
+    debriefSectionInstructionCandidates,
+    longestDebriefSectionInstruction,
+  } = require("../../src/helpers/postCallPipelineManager");
+  const { gapsInstruction } = require("../../src/helpers/meetingDebriefPrompts");
+  const candidates = debriefSectionInstructionCandidates(null);
+  assert.ok(candidates.includes(gapsInstruction("interview")));
+  assert.ok(candidates.includes(gapsInstruction("other")));
+  assert.ok(candidates.every((c) => longestDebriefSectionInstruction(null).length >= c.length));
+});

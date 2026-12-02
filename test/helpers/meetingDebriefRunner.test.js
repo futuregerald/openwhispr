@@ -457,7 +457,156 @@ test("a kind pass that timed out on every attempt rejects so the caller falls ba
     },
   });
 
-  await assert.rejects(runMeetingDebrief(h.options), (err) => err.code === "LOCAL_MULTIPASS_FAILED");
+  await assert.rejects(
+    runMeetingDebrief(h.options),
+    (err) => err.code === "LOCAL_MULTIPASS_FAILED"
+  );
   assert.equal(kindAttempts, 2, "a slow failure gets two attempts");
   assert.equal(h.calls.length, 2, "nothing ran after the kind pass gave up");
+});
+
+const COMMITMENT_MARKER = "Checkboxes from COMMITMENTS";
+const GAPS_MARKER = "Bullets with evidence.";
+
+const TOPICS_WITH_ACTION_LIST =
+  "### Migration\nDana shipped it late.\n\nAction Items: \\[ \\] Dana to send the retro \\[00:42\\]. \\[ \\] You to ask what slipped \\[01:35\\]. \\[ \\] Dana to share the dates \\[00:42\\].\nMy read: it slipped.";
+
+const TOPICS_COPYING_COMMITMENTS =
+  "### Migration\nDana shipped it late.\n\nAction Items: \\[ \\] **Dana:** send the retro — Friday — High \\[00:42\\]. \\[ \\] **You:** ask what slipped — Monday — Medium \\[01:35\\]. \\[ \\] **Dana:** share the March dates — next week — Low \\[00:42\\].\nMy read: it slipped.";
+
+const THREE_COMMITMENTS = [
+  "- [ ] **Dana:** send the retro — Friday — High",
+  "- [ ] **You:** ask what slipped — Monday — Medium",
+  "- [ ] **Dana:** share the March dates — next week — Low",
+].join("\n");
+
+const checkboxCount = (text) => (text.match(/\\?\[ \\?\]/g) || []).length;
+
+test("a checklist in Commitments removes the action list Topics repeated", async () => {
+  const h = harness({
+    reply: (prompt) => {
+      if (prompt.includes(SECTION_MARKERS.generic_topics)) return TOPICS_COPYING_COMMITMENTS;
+      if (prompt.includes(COMMITMENT_MARKER)) return THREE_COMMITMENTS;
+      return undefined;
+    },
+  });
+
+  const result = await runMeetingDebrief(h.options);
+
+  assert.equal(checkboxCount(result.text), 3);
+  assert.ok(result.text.includes("My read: it slipped."));
+  assert.ok(!result.text.includes("Action Items:"));
+  assert.equal(result.removedActionItems, 3);
+  assert.equal(result.dedupedCommitments, 0);
+  assert.equal(result.calls, TEAM_CALLS, "cleanup is local and adds no model call");
+});
+
+test("an action Topics lists that Commitments missed survives in Commitments", async () => {
+  const h = harness({
+    reply: (prompt) => {
+      if (prompt.includes(SECTION_MARKERS.generic_topics))
+        return "### Review\nAction Items: \\[ \\] **Alain:** review the data structure \\[01:35\\]";
+      if (prompt.includes(COMMITMENT_MARKER))
+        return "- [ ] **Dana:** send the retro — Friday — High";
+      return undefined;
+    },
+  });
+  const result = await runMeetingDebrief(h.options);
+  assert.ok(result.text.includes("- [ ] **Alain:** review the data structure [01:35]"));
+  assert.equal(checkboxCount(result.text), 2);
+  assert.ok(result.text.indexOf("Alain") > result.text.indexOf("## Commitments"));
+});
+
+test("a duplicate commitment is written once and counted", async () => {
+  const h = harness({
+    reply: (prompt) =>
+      prompt.includes(COMMITMENT_MARKER)
+        ? `${THREE_COMMITMENTS}\n${THREE_COMMITMENTS.split("\n")[0]}`
+        : undefined,
+  });
+  const result = await runMeetingDebrief(h.options);
+  assert.equal(checkboxCount(result.text), 3);
+  assert.equal(result.dedupedCommitments, 1);
+});
+
+test("Topics keeps its action list when Commitments says None made", async () => {
+  const h = harness({
+    reply: (prompt) => {
+      if (prompt.includes(SECTION_MARKERS.generic_topics)) return TOPICS_WITH_ACTION_LIST;
+      if (prompt.includes(COMMITMENT_MARKER)) return "None made.";
+      return undefined;
+    },
+  });
+  const result = await runMeetingDebrief(h.options);
+  assert.equal(checkboxCount(result.text), 3);
+  assert.ok(result.text.includes("Action Items:"));
+  assert.equal(result.removedActionItems, 0);
+});
+
+test("Topics keeps its action list when the Commitments section failed", async () => {
+  const h = harness({
+    reply: (prompt) => {
+      if (prompt.includes(SECTION_MARKERS.generic_topics)) return TOPICS_WITH_ACTION_LIST;
+      if (prompt.includes(COMMITMENT_MARKER)) return "NONE";
+      return undefined;
+    },
+  });
+  const result = await runMeetingDebrief(h.options);
+  assert.deepEqual(result.skipped, ["commitments"]);
+  assert.ok(result.text.includes("Action Items:"));
+});
+
+test("a non-evaluation meeting gets the focused Gaps instruction and an interview the original", async () => {
+  const gapsPromptFor = async (kindAnswer) => {
+    const h = harness({ kindAnswer });
+    await runMeetingDebrief(h.options);
+    return h.calls.find((c) => isSectionPrompt(c.prompt) && c.prompt.includes(GAPS_MARKER)).prompt;
+  };
+
+  const team = await gapsPromptFor("team");
+  assert.ok(!team.includes("EVERY question in UNASKED"));
+  assert.ok(team.includes("Leave out greetings, personal life"));
+  const interviewer = await gapsPromptFor("one-on-one with the interviewer");
+  assert.ok(!interviewer.includes("EVERY question in UNASKED"));
+  const interview = await gapsPromptFor("interview");
+  assert.ok(interview.includes("Include EVERY question in UNASKED"));
+});
+
+test("filler sentences and leaked analysis labels are removed from every section", async () => {
+  const h = harness({
+    reply: (prompt) => {
+      if (prompt.includes(GAPS_MARKER))
+        return "- Dana did not commit to a date [00:42].\n- There were no questions announced that were never asked.\n- **DRIVER:** Dana set the pace.";
+      return undefined;
+    },
+  });
+  const result = await runMeetingDebrief(h.options);
+  assert.ok(result.text.includes("- Dana did not commit to a date [00:42]."));
+  assert.ok(!result.text.includes("no questions announced"));
+  assert.ok(!result.text.includes("DRIVER"));
+  assert.ok(result.text.includes("- Dana set the pace."));
+  assert.equal(result.droppedSentences, 2);
+});
+
+test("a section left empty by cleanup is not written as a bare heading", async () => {
+  const h = harness({
+    reply: (prompt) =>
+      prompt.includes(GAPS_MARKER)
+        ? "There were no questions announced that were never asked."
+        : undefined,
+  });
+  const result = await runMeetingDebrief(h.options);
+  assert.ok(!result.text.includes("## Gaps & Risks"));
+});
+
+test("a quote is re-cited to the turn that holds it and the repair is counted", async () => {
+  const h = harness({
+    reply: (prompt) =>
+      prompt.includes(SECTION_MARKERS.generic_topics)
+        ? 'Dana said "we shipped it in March, two weeks late" [01:35].'
+        : undefined,
+  });
+  const result = await runMeetingDebrief(h.options);
+  assert.ok(result.text.includes('"we shipped it in March, two weeks late" [00:42].'));
+  assert.equal(result.reanchoredCitations, 1);
 });

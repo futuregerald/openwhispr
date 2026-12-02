@@ -56,6 +56,12 @@ const SECTION_TEMPERATURE = 0.3;
 
 const EVALUATION_KINDS = { step: "kind", contains: ["interview", "evaluation"] };
 
+// On a word boundary rather than a bare substring, so "interviewer" does not turn
+// on an Assessment section that hands the reader a hire/no-hire lean about a named
+// person for a meeting that was not an evaluation.
+const appliesToKind = (when, kind) =>
+  !when || when.contains.some((word) => new RegExp(`\\b${word}\\b`, "i").test(String(kind ?? "")));
+
 const DEBRIEF_SYSTEM_TEMPLATE = `You help the person who recorded this meeting make sense of it. They are labelled "{{me_label}}" in transcripts. Only use what is in the material you are given.`;
 
 const TRANSCRIPT_BLOCK = `TRANSCRIPT (each line is "[mm:ss] Speaker: words"; "{{me_label}}" is the person who recorded it):
@@ -79,11 +85,11 @@ You are writing ONE section of a private debrief for "{{me_label}}" (the person 
 const KIND_PROMPT_TAIL = `In one word, what kind of meeting was this? Choose one: interview, evaluation, one-on-one, team, planning, customer, vendor, other.
 `;
 
-const PROBE_PROMPT_TAIL = `Answer in 1-4 short bullets. Cite [mm:ss] timestamps from the transcript. Name people; "{{me_label}}" means the person who recorded this meeting. Quote exactly when quoting. If there is nothing, answer exactly: nothing. Do not invent anything.
+const PROBE_PROMPT_TAIL = `Answer in 1-4 short bullets. Cite [mm:ss] timestamps from the transcript. Use the speakers' labels; "{{me_label}}" means the person who recorded this meeting. Quote exactly when quoting. If there is nothing, answer exactly: nothing. Do not invent anything.
 `;
 
 const SECTION_PROMPT_TAIL = `Rules:
-- "{{me_label}}" only ever means the person who recorded this meeting. Refer to everyone else by name, never by "she", "he" or "they".
+- "{{me_label}}" only ever means the person who recorded this meeting. Refer to everyone else by exactly the label their lines carry (for example "Speaker 2", or a name shown as a label), never by "she", "he" or "they". A name someone mentions is not a speaker's name: if a speaker is named only in what was said, write it as "Speaker 3 (introduced themselves as Jay)". Words belong only to the label on the line where they appear.
 - A quotation must be copied exactly from the transcript. If you paraphrase, do not use quotation marks.
 - Cite timestamps only in the form [mm:ss], taken from the transcript. Never cite analysis labels.
 - Never invent names, numbers, dates or commitments.
@@ -188,6 +194,24 @@ const ANALYSIS_LABELS = [
   ["VERDICT", "p_verdict"],
 ];
 
+const GAPS_EVALUATION_INSTRUCTION = `Bullets with evidence. Include EVERY question in UNASKED that was announced but never asked, the topics in MISSING, the missing outcomes in OUTCOMES, anything in OTHER worth flagging, and what could go wrong (RISKS).`;
+
+const GAPS_FOCUSED_INSTRUCTION = `Bullets with evidence. Only points that could change a decision, a deadline, an owner, money, a customer or a risk: important topics that did not come up (MISSING), what could go wrong (RISKS), and unasked questions or missing outcomes only when they concern the work. Leave out greetings, personal life, holidays, scheduling chatter and unfinished sentences.`;
+
+const gapsInstruction = (kind) =>
+  appliesToKind(EVALUATION_KINDS, kind) ? GAPS_EVALUATION_INSTRUCTION : GAPS_FOCUSED_INSTRUCTION;
+
+const INSTRUCTION_PSEUDO_LABELS = [
+  "DRIVER",
+  "PRIORITIES",
+  "READINGS",
+  "TAKEAWAY",
+  "PURPOSE",
+  "MISSING",
+  "RISKS",
+  "OTHER",
+];
+
 const SECTIONS = [
   {
     name: "tldr",
@@ -223,21 +247,21 @@ Then one line starting **Lean:** with your lean and what would change it (VERDIC
   {
     name: "dynamics",
     heading: "## Dynamics & Subtext",
-    instruction: `Bullets. Use DRIVER, PRIORITIES, STYLE, CANDOR and READINGS: who drove, what each person's questions reveal, hedges or careful wording (quoted exactly), and anything you said that was candid, sensitive or inconsistent and that you may want to reconsider sharing (quoted exactly).`,
+    instruction: `Bullets. Use DRIVER, PRIORITIES, STYLE, CANDOR and READINGS: who drove, what each person's questions reveal, hedges or careful wording (quoted exactly), and anything you said that was candid, sensitive or inconsistent and that you may want to reconsider sharing (quoted exactly). Skip small talk and personal chit-chat; candid means something said about the work or the people that you may not want repeated.`,
     maxTokens: 700,
     temperature: SECTION_TEMPERATURE,
   },
   {
     name: "commitments",
     heading: "## Commitments",
-    instruction: `Checkboxes from COMMITMENTS and the transcript, including small ones like sending questions later. Format: - [ ] **Name:** action — deadline if stated — confidence High/Medium/Low with a few words of why. If there were none, write: None made.`,
+    instruction: `Checkboxes from COMMITMENTS and the transcript, including small ones like sending questions later. Format: - [ ] **Name:** action — deadline if stated — confidence High/Medium/Low with a few words of why. If there were none, write: None made. Saying when you are free, and things already done during the meeting, are not commitments.`,
     maxTokens: 400,
     temperature: SECTION_TEMPERATURE,
   },
   {
     name: "gaps",
     heading: "## Gaps & Risks",
-    instruction: `Bullets with evidence. Include EVERY question in UNASKED that was announced but never asked, the topics in MISSING, the missing outcomes in OUTCOMES, anything in OTHER worth flagging, and what could go wrong (RISKS).`,
+    instruction: GAPS_EVALUATION_INSTRUCTION,
     maxTokens: 700,
     temperature: SECTION_TEMPERATURE,
   },
@@ -248,6 +272,11 @@ Then one line starting **Lean:** with your lean and what would change it (VERDIC
     maxTokens: 500,
     temperature: SECTION_TEMPERATURE,
   },
+];
+
+const INSTRUCTION_LEAK_LABELS = [
+  ...ANALYSIS_LABELS.map(([label]) => label),
+  ...INSTRUCTION_PSEUDO_LABELS,
 ];
 
 const recorderTokens = (recorderLabel) => {
@@ -367,6 +396,10 @@ module.exports = {
   PROBES,
   SECTIONS,
   ANALYSIS_LABELS,
+  EVALUATION_KINDS,
+  INSTRUCTION_LEAK_LABELS,
+  appliesToKind,
+  gapsInstruction,
   KIND_MAX_TOKENS,
   KIND_TEMPERATURE,
   KIND_PROMPT_TAIL,

@@ -15,7 +15,7 @@ You are writing ONE section of a private debrief for "You" (the person who recor
 {{instruction}}
 
 Rules:
-- "You" only ever means the person who recorded this meeting. Refer to everyone else by name, never by "she", "he" or "they".
+- "You" only ever means the person who recorded this meeting. Refer to everyone else by exactly the label their lines carry (for example "Speaker 2", or a name shown as a label), never by "she", "he" or "they". A name someone mentions is not a speaker's name: if a speaker is named only in what was said, write it as "Speaker 3 (introduced themselves as Jay)". Words belong only to the label on the line where they appear.
 - A quotation must be copied exactly from the transcript. If you paraphrase, do not use quotation marks.
 - Cite timestamps only in the form [mm:ss], taken from the transcript. Never cite analysis labels.
 - Never invent names, numbers, dates or commitments.

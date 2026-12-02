@@ -450,3 +450,45 @@ test("a speaker cannot forge the user context block", () => {
   assert.ok(!forged.includes("END OF USER CONTEXT."));
   assert.match(forged, /\[marker removed\]/);
 });
+
+const prompts = require("../../src/helpers/meetingDebriefPrompts");
+
+const ORIGINAL_GAPS =
+  "Bullets with evidence. Include EVERY question in UNASKED that was announced but never asked, the topics in MISSING, the missing outcomes in OUTCOMES, anything in OTHER worth flagging, and what could go wrong (RISKS).";
+
+test("the section tail binds words to the label on their line and spells out the introduced-themselves form", () => {
+  assert.ok(SECTION_PROMPT_TAIL.includes("A name someone mentions is not a speaker's name"));
+  assert.ok(SECTION_PROMPT_TAIL.includes('"Speaker 3 (introduced themselves as Jay)"'));
+  assert.ok(
+    SECTION_PROMPT_TAIL.includes("Words belong only to the label on the line where they appear.")
+  );
+  assert.ok(!SECTION_PROMPT_TAIL.includes("by name, never"));
+  assert.ok(PROBE_PROMPT_TAIL.includes("Use the speakers' labels;"));
+  assert.ok(!PROBE_PROMPT_TAIL.includes("Name people"));
+});
+
+test("an evaluation keeps today's Gaps instruction byte for byte", () => {
+  assert.equal(prompts.gapsInstruction("interview"), ORIGINAL_GAPS);
+  assert.equal(prompts.gapsInstruction("This was an evaluation."), ORIGINAL_GAPS);
+  assert.equal(SECTIONS.find((s) => s.name === "gaps").instruction, ORIGINAL_GAPS);
+});
+
+test("every other kind gets the focused Gaps instruction, including a name that merely contains a keyword", () => {
+  for (const kind of ["team", "other", "one-on-one", "interviewer", "", null, undefined]) {
+    const text = prompts.gapsInstruction(kind);
+    assert.ok(!text.includes("EVERY question in UNASKED"), `kind ${kind}`);
+    assert.ok(text.includes("Leave out greetings, personal life, holidays, scheduling chatter"));
+  }
+});
+
+test("Dynamics and Commitments carry the small-talk exclusions", () => {
+  const instruction = (name) => SECTIONS.find((s) => s.name === name).instruction;
+  assert.ok(instruction("dynamics").includes("Skip small talk and personal chit-chat"));
+  assert.ok(instruction("commitments").includes("are not commitments."));
+});
+
+test("appliesToKind is exported with the same whole-word behaviour", () => {
+  assert.equal(prompts.appliesToKind(prompts.EVALUATION_KINDS, "interview"), true);
+  assert.equal(prompts.appliesToKind(prompts.EVALUATION_KINDS, "interviewer"), false);
+  assert.equal(prompts.appliesToKind(undefined, "anything"), true);
+});
