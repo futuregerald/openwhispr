@@ -1794,7 +1794,8 @@
       "timeNow": "Adesso",
       "minutesAgo": "{{count}}m",
       "hoursAgo": "{{count}}h",
-      "daysAgo": "{{count}}g"
+      "daysAgo": "{{count}}g",
+      "awaitingSplit": "In attesa di una divisione"
     },
     "editor": {
       "untitled": "Senza titolo",
@@ -2086,7 +2087,7 @@
       "splitting": "Divisione in corso…",
       "dismiss": "Ignora",
       "confirmTitle": "Dividere questa registrazione in {{count}} note?",
-      "confirmDescription": "Ogni chiamata diventa una nota a sé, con le proprie note e la propria data. Le note generate, i nomi dei partecipanti e il tipo di riunione restano con la prima chiamata. L'operazione non può essere annullata.",
+      "confirmDescription": "Ogni taglio selezionato diventa una nota a sé, con le proprie note e la propria data. I tagli lasciati non selezionati restano dentro la nota e non vengono riproposti. Le note di questa registrazione vengono riscritte per la parte che resta. L'operazione non può essere annullata.",
       "done": "Divisa in {{count}} note.",
       "failed": "Niente da dividere: nessun confine tra chiamate trovato.",
       "failedMissing": "Quella nota non esiste più.",
@@ -2096,7 +2097,13 @@
       "failedPartway": "Qualcosa è andato storto a metà. Alcune chiamate potrebbero essere già note separate: riapri la nota per vedere.",
       "failedPipelineRunning": "Le note di questa registrazione sono ancora in generazione. Riprova quando ha finito.",
       "failedUnknown": "Non è stato possibile completare la divisione.",
-      "failedUnsafe": "La temporizzazione di questa registrazione non consente una divisione affidabile, quindi non è stato modificato nulla."
+      "failedUnsafe": "La temporizzazione di questa registrazione non consente una divisione affidabile, quindi non è stato modificato nulla.",
+      "messageWaiting": "Questa registrazione sembra contenere {{count}} chiamate separate. Le note verranno scritte dopo che l’avrai divisa o tenuta come un’unica registrazione.",
+      "splitCount": "Dividi in {{count}} note",
+      "keepAsOne": "Tieni come un’unica registrazione",
+      "howTo": "Per scegliere dove tagliare, punta una riga della trascrizione e clicca sulle forbici. Durante una chiamata, NEXT sul registratore avvia una nuova nota.",
+      "waitForTranscript": "Potrai dividerla quando la trascrizione sarà pronta.",
+      "wholeRecordingNotes": "Queste note descrivono l’intera registrazione finché non viene divisa."
     },
     "reprocessAll": {
       "label": "Rielabora tutte le riunioni",
@@ -2138,6 +2145,16 @@
       "commit": "Dividi in due note",
       "splitHere": "Dividi qui",
       "unsafe": "La temporizzazione di questa registrazione non consente una divisione affidabile"
+    },
+    "splitReview": {
+      "title": "Scegli dove dividere",
+      "silenceMinutes": "{{minutes}} min",
+      "silenceHoursMinutes": "{{hours}} h {{minutes}} min",
+      "silenceDaysHours": "{{days}} g {{hours}} h",
+      "afterSilence": "{{at}} · dopo {{silence}} di silenzio",
+      "startsWith": "La nuova chiamata inizia: «{{text}}»",
+      "noneChosen": "Seleziona almeno un punto in cui dividere.",
+      "cutLabel": "Dividi a {{at}}"
     }
   },
   "dictionary": {

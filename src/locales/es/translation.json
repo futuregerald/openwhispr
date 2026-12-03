@@ -1794,7 +1794,8 @@
       "timeNow": "Ahora",
       "minutesAgo": "hace {{count}}m",
       "hoursAgo": "hace {{count}}h",
-      "daysAgo": "hace {{count}}d"
+      "daysAgo": "hace {{count}}d",
+      "awaitingSplit": "Esperando una división"
     },
     "editor": {
       "untitled": "Sin título",
@@ -2086,7 +2087,7 @@
       "splitting": "Dividiendo…",
       "dismiss": "Descartar",
       "confirmTitle": "¿Dividir esta grabación en {{count}} notas?",
-      "confirmDescription": "Cada llamada se convierte en su propia nota, con sus propias notas y su propia fecha. Las notas generadas, los nombres de los participantes y el tipo de reunión se quedan con la primera llamada. Esto no se puede deshacer.",
+      "confirmDescription": "Cada corte marcado se convierte en su propia nota, con sus propias notas y su propia fecha. Los cortes que dejes sin marcar se quedan dentro de la nota y no se vuelven a ofrecer. Las notas de esta grabación se escriben de nuevo para la parte que queda. Esto no se puede deshacer.",
       "done": "Dividida en {{count}} notas.",
       "failed": "No hay nada que dividir: no se encontró ningún límite entre llamadas.",
       "failedMissing": "Esa nota ya no existe.",
@@ -2096,7 +2097,13 @@
       "failedPartway": "Algo falló a mitad del proceso. Puede que algunas llamadas ya sean notas separadas: vuelve a abrir la nota para verlo.",
       "failedPipelineRunning": "Todavía se están generando notas para esta grabación. Inténtalo de nuevo cuando termine.",
       "failedUnknown": "No se pudo completar la división.",
-      "failedUnsafe": "La sincronización de esta grabación no permite dividirla de forma fiable, así que no se cambió nada."
+      "failedUnsafe": "La sincronización de esta grabación no permite dividirla de forma fiable, así que no se cambió nada.",
+      "messageWaiting": "Esta grabación parece contener {{count}} llamadas distintas. Las notas se escribirán cuando la dividas o la conserves como una sola grabación.",
+      "splitCount": "Dividir en {{count}} notas",
+      "keepAsOne": "Conservar como una sola grabación",
+      "howTo": "Para elegir dónde cortar, señala una línea de la transcripción y haz clic en las tijeras. Durante una llamada, NEXT en la grabadora inicia una nota nueva.",
+      "waitForTranscript": "Podrás dividirla cuando la transcripción esté lista.",
+      "wholeRecordingNotes": "Estas notas describen toda la grabación hasta que se divida."
     },
     "reprocessAll": {
       "label": "Reprocesar todas las reuniones",
@@ -2138,6 +2145,16 @@
       "commit": "Dividir en dos notas",
       "splitHere": "Dividir aquí",
       "unsafe": "La sincronización de esta grabación no permite dividirla de forma fiable"
+    },
+    "splitReview": {
+      "title": "Elige dónde dividir",
+      "silenceMinutes": "{{minutes}} min",
+      "silenceHoursMinutes": "{{hours}} h {{minutes}} min",
+      "silenceDaysHours": "{{days}} d {{hours}} h",
+      "afterSilence": "{{at}} · tras {{silence}} de silencio",
+      "startsWith": "La nueva llamada empieza: «{{text}}»",
+      "noneChosen": "Marca al menos un punto para dividir.",
+      "cutLabel": "Dividir en {{at}}"
     }
   },
   "dictionary": {

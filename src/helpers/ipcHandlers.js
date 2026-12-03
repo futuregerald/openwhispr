@@ -10,7 +10,11 @@ const NoteSpeakerNameSync = require("./noteSpeakerNameSync");
 const STARTUP_NAME_SYNC_DELAY_MS = 15000;
 const NOTE_ROW_CHANNELS = new Set(["note-updated", "note-added"]);
 const { JOB_KINDS } = require("./jobDispatch");
-const { isPipelineStep, isSliceOfSharedRecording } = require("./postCallPipelineManager");
+const {
+  STEP_ORDER,
+  isPipelineStep,
+  isSliceOfSharedRecording,
+} = require("./postCallPipelineManager");
 const {
   findNotesNeedingAttributionRepair,
   repairNoteAttribution: repairStoredNoteAttribution,
@@ -442,6 +446,55 @@ class IPCHandlers {
         noteId,
         error: error.message,
       });
+    }
+  }
+
+  async _writeNotesIfKeptAsOne(noteId) {
+    try {
+      const note = this.databaseManager.getNote(noteId);
+      const hasNotes = Boolean(note?.enhanced_content && String(note.enhanced_content).trim());
+      if (!note || note.call_split_dismissed !== 1 || hasNotes) return;
+      if (this.backgroundJobQueue.hasActivePostCallJob(noteId)) return;
+      this.backgroundJobQueue.enqueueKind(
+        `regenerate-notes-${noteId}`,
+        JOB_KINDS.REGENERATE_NOTES,
+        { noteId, onlyIfMissing: true }
+      );
+    } catch (error) {
+      debugLogger.warn(
+        "Could not check whether a kept recording still needs its notes",
+        { noteId, error: error.message },
+        "meeting"
+      );
+    }
+  }
+
+  async _writeNotesIfNoLongerWaiting(noteId) {
+    if (!this._notesAwaitingSplit.has(noteId)) return;
+    try {
+      const note = this.databaseManager.getNote(noteId);
+      const hasNotes = Boolean(note?.enhanced_content && String(note.enhanced_content).trim());
+      if (!note || hasNotes) {
+        this._notesAwaitingSplit.delete(noteId);
+        return;
+      }
+      if (this.backgroundJobQueue.hasActivePostCallJob(noteId)) return;
+
+      const { noteAwaitsSplit } = require("./noteAwaitsSplit.js");
+      if (await noteAwaitsSplit(note)) return;
+
+      this._notesAwaitingSplit.delete(noteId);
+      this.backgroundJobQueue.enqueueKind(
+        `regenerate-notes-${noteId}`,
+        JOB_KINDS.REGENERATE_NOTES,
+        { noteId, onlyIfMissing: true }
+      );
+    } catch (error) {
+      debugLogger.warn(
+        "Could not check whether a waiting recording can have its notes written",
+        { noteId, error: error.message },
+        "meeting"
+      );
     }
   }
 
@@ -4020,6 +4073,12 @@ class IPCHandlers {
     const { convertToWav } = require("./ffmpegUtils");
 
     this.backgroundJobQueue = new BackgroundJobQueue();
+    this.backgroundJobQueue.on("status", ({ jobId, status }) => {
+      const match = /^post-call-.*?(\d+)$/.exec(String(jobId));
+      if (match && (status === "complete" || status === "error")) {
+        void this._writeNotesIfKeptAsOne(Number(match[1]));
+      }
+    });
     // The queue writes its work down, so a quit no longer loses it. Attached
     // here rather than in the constructor because postCallPipelineManager is
     // what a persisted row dispatches into, and it is built just below.
@@ -4028,6 +4087,7 @@ class IPCHandlers {
     this._autoPostCallPipelineDisabled = false;
     this._parakeetAutoDownloadActive = false;
     this._pendingRetranscriptionNoteIds = new Set();
+    this._notesAwaitingSplit = new Set();
 
     const inference = new MainProcessInference(proxyFetch, this.environmentManager);
 
@@ -4048,6 +4108,7 @@ class IPCHandlers {
         this._asyncVectorUpsert(note);
         this._asyncMirrorWrite(note);
       },
+      onNotesAwaitSplit: (noteId) => this._notesAwaitingSplit.add(noteId),
       enqueueChildPipeline: (childNoteId) =>
         this.backgroundJobQueue.enqueueKind(
           `post-call-retry-${childNoteId}`,
@@ -4073,6 +4134,9 @@ class IPCHandlers {
     this.postCallPipelineManager.setNoteSpeakerNameSync(this.noteSpeakerNameSync);
     this.databaseManager.onSpeakerLabelsChanged?.((noteId) =>
       this.noteSpeakerNameSync.request(noteId)
+    );
+    this.databaseManager.onSpeakerLabelsChanged?.((noteId) =>
+      this._writeNotesIfNoLongerWaiting(noteId)
     );
     setTimeout(
       () => this.noteSpeakerNameSync.runStartupPass(),
@@ -7590,7 +7654,7 @@ class IPCHandlers {
       return scanNoteCallBoundaries({ databaseManager: this.databaseManager, noteId });
     });
 
-    ipcMain.handle("split-note-calls", async (_event, noteId) => {
+    ipcMain.handle("split-note-calls", async (_event, noteId, cuts) => {
       if (this.backgroundJobQueue.hasActivePostCallJob(noteId)) {
         return { success: false, reason: "pipeline-running" };
       }
@@ -7598,16 +7662,22 @@ class IPCHandlers {
       const result = await splitNoteCalls({
         databaseManager: this.databaseManager,
         noteId,
+        cuts: Array.isArray(cuts) ? cuts : null,
         onNoteCreated: (note) => this._notifyNoteCreated(note),
         onNoteChanged: (note) => this._notifyNoteChanged(note),
       });
       const childNoteIds = result.childNoteIds ?? [];
       if (childNoteIds.length === 0) return result;
 
+      const dismissedNoteIds = result.dismissedNoteIds ?? [];
+      for (const id of dismissedNoteIds) this._notifyNoteChanged(this.databaseManager.getNote(id));
+      const parentKeepsDeclinedSeam = dismissedNoteIds.includes(result.parentNoteId);
       this.backgroundJobQueue.enqueueKind(
         `regenerate-notes-${result.parentNoteId}`,
         JOB_KINDS.REGENERATE_NOTES,
-        { noteId: result.parentNoteId }
+        parentKeepsDeclinedSeam
+          ? { noteId: result.parentNoteId, allowOverwrite: true }
+          : { noteId: result.parentNoteId }
       );
       for (const id of childNoteIds) {
         this.backgroundJobQueue.enqueueKind(`post-call-retry-${id}`, JOB_KINDS.POST_CALL_PIPELINE, {
@@ -7659,10 +7729,20 @@ class IPCHandlers {
     ipcMain.handle("dismiss-note-call-split", async (_event, noteId) => {
       const result = this._updateNoteAndNotify(noteId, { call_split_dismissed: 1 });
       if (!result?.success) return { success: false, error: "Note not found" };
+
+      const kept = this.databaseManager.getNote(noteId);
+      const hasNotes = Boolean(kept?.enhanced_content && String(kept.enhanced_content).trim());
+      if (!hasNotes && !this.backgroundJobQueue.hasActivePostCallJob(noteId)) {
+        this.backgroundJobQueue.enqueueKind(
+          `regenerate-notes-${noteId}`,
+          JOB_KINDS.REGENERATE_NOTES,
+          { noteId, onlyIfMissing: true }
+        );
+      }
       return { success: true };
     });
 
-    ipcMain.handle("retry-pipeline-step", async (_event, noteId, fromStep) => {
+    ipcMain.handle("retry-pipeline-step", async (_event, noteId, fromStep, options) => {
       // An unrecognised step used to run the WHOLE pipeline, re-transcription
       // included, because STEP_ORDER.indexOf returns -1 and -1 <= 0. Refuse
       // rather than silently doing the most expensive possible thing.
@@ -7673,12 +7753,23 @@ class IPCHandlers {
         return { success: false, error: `Unknown pipeline step: ${fromStep}` };
       }
 
+      const jobKey = `post-call-retry-${noteId}`;
       const queued = this.backgroundJobQueue.enqueueKind(
-        `post-call-retry-${noteId}`,
+        jobKey,
         JOB_KINDS.POST_CALL_PIPELINE,
-        { noteId, fromStep }
+        options?.allowOverwrite === true
+          ? { noteId, fromStep, allowOverwrite: true }
+          : { noteId, fromStep }
       );
-      return { success: true, queued };
+      if (queued) return { success: true, queued };
+
+      const startIndexOf = (step) => (step ? STEP_ORDER.indexOf(step) : 0);
+      const widened = this._jobStore?.widenPendingPayload?.(jobKey, (pending) => ({
+        fromStep:
+          startIndexOf(fromStep) <= startIndexOf(pending.fromStep) ? fromStep : pending.fromStep,
+        ...(options?.allowOverwrite === true ? { allowOverwrite: true } : {}),
+      }));
+      return { success: true, queued: widened === true };
     });
 
     // Which step each note is actually stuck on.
@@ -7695,12 +7786,23 @@ class IPCHandlers {
     ipcMain.handle("get-note-retry-steps", async (_event, noteIds) => {
       if (!Array.isArray(noteIds)) return { success: false, error: "Expected a list of note ids" };
 
+      const { noteAwaitsSplit } = require("./noteAwaitsSplit.js");
       const steps = {};
+      const awaitingSplit = {};
       for (const noteId of noteIds) {
         const note = this.databaseManager.getNote(noteId);
-        steps[noteId] = note ? resolveRetryStep(note).step : null;
+        const hasNotes = Boolean(note?.enhanced_content && String(note.enhanced_content).trim());
+        let waiting = false;
+        try {
+          waiting = note && !hasNotes ? await noteAwaitsSplit(note) : false;
+        } catch {
+          waiting = false;
+        }
+        awaitingSplit[noteId] = waiting;
+        if (waiting) this._notesAwaitingSplit.add(noteId);
+        steps[noteId] = note ? resolveRetryStep(note, { awaitingSplit: waiting }).step : null;
       }
-      return { success: true, steps };
+      return { success: true, steps, awaitingSplit };
     });
 
     ipcMain.handle("reprocess-all-meetings", async () => {

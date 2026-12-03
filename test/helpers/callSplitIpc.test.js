@@ -141,12 +141,79 @@ test("the scan reports how many calls a welded recording holds", async () => {
   const { databaseManager } = setup();
   const noteId = seedNote(databaseManager, { segments: weldedSegments() });
 
-  assert.deepEqual(await invoke("scan-note-call-boundaries", noteId), {
-    success: true,
-    noteId,
-    boundaryCount: 1,
-    callCount: 2,
-  });
+  const result = await invoke("scan-note-call-boundaries", noteId);
+
+  assert.equal(result.success, true);
+  assert.equal(result.noteId, noteId);
+  assert.equal(result.boundaryCount, 1);
+  assert.equal(result.callCount, 2);
+});
+
+test("the scan lists each cut with its first line, time, gap and reasons for the review sheet", async () => {
+  const { databaseManager } = setup();
+  const segments = weldedSegments(3);
+  const noteId = seedNote(databaseManager, { segments });
+
+  const { cuts } = await invoke("scan-note-call-boundaries", noteId);
+
+  assert.equal(cuts.length, 2);
+  assert.deepEqual(
+    cuts.map((cut) => cut.lineIndex),
+    [SEGMENTS_PER_CALL, SEGMENTS_PER_CALL * 2]
+  );
+  assert.equal(cuts[0].text, segments[SEGMENTS_PER_CALL].text);
+  assert.equal(cuts[0].atSeconds, segments[SEGMENTS_PER_CALL].timestamp);
+  assert.ok(cuts[0].gapSeconds >= 150);
+  assert.ok(cuts[0].reasons.includes("farewell-cue"));
+  assert.equal(cuts[0].contentBacked, true);
+});
+
+test("a cut's clock time comes from the note's created_at when it has no transcript origin", async () => {
+  const { databaseManager } = setup();
+  const segments = weldedSegments(2);
+  const noteId = seedNote(databaseManager, { segments });
+  databaseManager.setNoteCreatedAt(noteId, "2026-10-02 09:00:00");
+
+  const { cuts } = await invoke("scan-note-call-boundaries", noteId);
+
+  assert.equal(cuts[0].atMs, Date.UTC(2026, 9, 2, 9, 0, 0) + cuts[0].atSeconds * 1000);
+});
+
+test("a split-off part counts its cut times from the call's start, not from its own created_at", async () => {
+  const { databaseManager } = setup();
+  const segments = weldedSegments(2).map((segment) => ({
+    ...segment,
+    timestamp: segment.timestamp + 600,
+  }));
+  const noteId = seedNote(databaseManager, { segments });
+  databaseManager.setNoteCreatedAt(noteId, "2026-10-02 09:10:00");
+  databaseManager.updateNote(noteId, { split_parent_note_id: 4242, slice_start_s: 600 });
+
+  const { cuts } = await invoke("scan-note-call-boundaries", noteId);
+
+  assert.equal(
+    cuts[0].atMs,
+    Date.UTC(2026, 9, 2, 9, 0, 0) + segments[SEGMENTS_PER_CALL].timestamp * 1000
+  );
+});
+
+test("a cut has no clock time when the note has neither an origin nor a created_at to count from", async () => {
+  const { databaseManager } = setup();
+  const noteId = seedNote(databaseManager, { segments: weldedSegments(2) });
+  databaseManager.db.prepare("UPDATE notes SET created_at = NULL WHERE id = ?").run(noteId);
+
+  const { cuts } = await invoke("scan-note-call-boundaries", noteId);
+
+  assert.equal(cuts[0].atMs, null);
+});
+
+test("the scan of a recording with no boundary lists no cuts", async () => {
+  const { databaseManager } = setup();
+  const noteId = seedNote(databaseManager, { segments: singleCallSegments() });
+
+  const result = await invoke("scan-note-call-boundaries", noteId);
+
+  assert.deepEqual(result.cuts, []);
 });
 
 test("the scan reports one call for a recording with no boundary", async () => {
@@ -860,4 +927,593 @@ test("a split at a line goes ahead when the stored line still reads as the user 
   const result = await invoke("split-note-at-line", noteId, 10, {}, segments[10].text);
 
   assert.equal(result.success, true);
+});
+
+// ── Waiting for a split ─────────────────────────────────────────────────────
+
+test("the retry list reports a welded recording as waiting, not as a note to retry", async () => {
+  const { databaseManager } = setup();
+  const waiting = seedNote(databaseManager, { segments: weldedSegments() });
+  const kept = seedNote(databaseManager, { segments: weldedSegments() });
+  databaseManager.updateNote(kept, { call_split_dismissed: 1 });
+  const single = seedNote(databaseManager, { segments: singleCallSegments() });
+
+  const result = await invoke("get-note-retry-steps", [waiting, kept, single]);
+
+  assert.equal(result.steps[waiting], null);
+  assert.equal(result.awaitingSplit[waiting], true);
+  assert.equal(result.steps[kept], "notes");
+  assert.equal(result.awaitingSplit[kept], false);
+  assert.equal(result.steps[single], "notes");
+  assert.equal(result.awaitingSplit[single], false);
+});
+
+// ── Choosing which cuts to make ─────────────────────────────────────────────
+
+const cutAt = (segments, lineIndex) => ({ lineIndex, expectedText: segments[lineIndex].text });
+
+test("splitting at only the chosen cuts leaves the other seam inside the note", async () => {
+  const { databaseManager } = setup();
+  const segments = weldedSegments(3);
+  const noteId = seedNote(databaseManager, { segments });
+
+  const result = await invoke("split-note-calls", noteId, [cutAt(segments, SEGMENTS_PER_CALL * 2)]);
+
+  assert.equal(result.success, true);
+  assert.equal(result.childNoteIds.length, 1);
+  assert.equal(
+    JSON.parse(databaseManager.getNote(noteId).transcript).length,
+    SEGMENTS_PER_CALL * 2
+  );
+  assert.equal(
+    JSON.parse(databaseManager.getNote(result.childNoteIds[0]).transcript).length,
+    SEGMENTS_PER_CALL
+  );
+});
+
+test("choosing both cuts makes three notes, and choosing the first alone keeps calls two and three together", async () => {
+  const { databaseManager } = setup();
+  const segments = weldedSegments(3);
+  const both = seedNote(databaseManager, { segments });
+  const first = seedNote(databaseManager, { segments });
+
+  const all = await invoke("split-note-calls", both, [
+    cutAt(segments, SEGMENTS_PER_CALL),
+    cutAt(segments, SEGMENTS_PER_CALL * 2),
+  ]);
+  const onlyFirst = await invoke("split-note-calls", first, [cutAt(segments, SEGMENTS_PER_CALL)]);
+
+  assert.equal(all.childNoteIds.length, 2);
+  assert.equal(onlyFirst.childNoteIds.length, 1);
+  assert.equal(
+    JSON.parse(databaseManager.getNote(onlyFirst.childNoteIds[0]).transcript).length,
+    SEGMENTS_PER_CALL * 2
+  );
+});
+
+test("ten chosen cuts make eleven notes, past the detector's own limit of eight", async () => {
+  const { databaseManager } = setup();
+  const segments = weldedSegments(11);
+  const noteId = seedNote(databaseManager, { segments });
+  const cuts = Array.from({ length: 10 }, (_, i) => cutAt(segments, SEGMENTS_PER_CALL * (i + 1)));
+
+  const result = await invoke("split-note-calls", noteId, cuts);
+
+  assert.equal(result.success, true);
+  assert.equal(result.childNoteIds.length, 10);
+  assert.equal(JSON.parse(databaseManager.getNote(noteId).transcript).length, SEGMENTS_PER_CALL);
+});
+
+test("a seam the user left unticked is recorded as declined on the parent that still holds it", async () => {
+  const { databaseManager } = setup();
+  const segments = weldedSegments(3);
+  const noteId = seedNote(databaseManager, { segments });
+
+  const result = await invoke("split-note-calls", noteId, [cutAt(segments, SEGMENTS_PER_CALL * 2)]);
+
+  assert.equal(databaseManager.getNote(noteId).call_split_dismissed, 1);
+  assert.notEqual(databaseManager.getNote(result.childNoteIds[0]).call_split_dismissed, 1);
+});
+
+test("a seam left unticked is declined on the child that carries it, not on the parent that does not", async () => {
+  const { databaseManager } = setup();
+  const segments = weldedSegments(3);
+  const noteId = seedNote(databaseManager, { segments });
+
+  const result = await invoke("split-note-calls", noteId, [cutAt(segments, SEGMENTS_PER_CALL)]);
+
+  assert.notEqual(databaseManager.getNote(noteId).call_split_dismissed, 1);
+  assert.equal(databaseManager.getNote(result.childNoteIds[0]).call_split_dismissed, 1);
+});
+
+test("the windows hear about a declined seam, so the banner stops offering it", async () => {
+  const { databaseManager, broadcasts } = setup();
+  const segments = weldedSegments(3);
+  const noteId = seedNote(databaseManager, { segments });
+
+  const result = await invoke("split-note-calls", noteId, [cutAt(segments, SEGMENTS_PER_CALL)]);
+  await flushBroadcasts();
+
+  const lastHeardOf = (id) => broadcasts.filter((b) => b.payload.id === id).at(-1).payload;
+  assert.equal(lastHeardOf(result.childNoteIds[0]).call_split_dismissed, 1);
+});
+
+test("a parent that keeps a declined seam rewrites its stale notes and does not wait", async () => {
+  const { databaseManager, enqueued } = setup();
+  const segments = weldedSegments(3);
+  const noteId = seedNote(databaseManager, { segments });
+  databaseManager.updateNote(noteId, { enhanced_content: "## Notes of all three calls" });
+
+  const result = await invoke("split-note-calls", noteId, [cutAt(segments, SEGMENTS_PER_CALL * 2)]);
+
+  const { noteAwaitsSplit } = require("../../src/helpers/noteAwaitsSplit.js");
+  assert.equal(await noteAwaitsSplit(databaseManager.getNote(noteId)), false);
+  assert.equal(await noteAwaitsSplit(databaseManager.getNote(result.childNoteIds[0])), false);
+  assert.deepEqual(
+    enqueued.find((job) => job.kind === "regenerate-notes"),
+    {
+      key: `regenerate-notes-${noteId}`,
+      kind: "regenerate-notes",
+      payload: { noteId, allowOverwrite: true },
+    }
+  );
+});
+
+test("ticking every detected cut records no declined seam", async () => {
+  const { databaseManager, enqueued } = setup();
+  const segments = weldedSegments(3);
+  const noteId = seedNote(databaseManager, { segments });
+
+  const result = await invoke("split-note-calls", noteId, [
+    cutAt(segments, SEGMENTS_PER_CALL),
+    cutAt(segments, SEGMENTS_PER_CALL * 2),
+  ]);
+
+  for (const id of [noteId, ...result.childNoteIds]) {
+    assert.notEqual(databaseManager.getNote(id).call_split_dismissed, 1);
+  }
+  assert.deepEqual(enqueued.find((job) => job.kind === "regenerate-notes").payload, { noteId });
+});
+
+test("choosing no cut writes nothing and says so", async () => {
+  const { databaseManager, enqueued } = setup();
+  const noteId = seedNote(databaseManager, { segments: weldedSegments(3) });
+  const before = databaseManager.getNote(noteId).transcript;
+
+  const result = await invoke("split-note-calls", noteId, []);
+
+  assert.deepEqual(result, { success: false, reason: "no-cuts-chosen", childNoteIds: [] });
+  assert.equal(databaseManager.getNote(noteId).transcript, before);
+  assert.deepEqual(enqueued, []);
+});
+
+test("a chosen cut whose line has since changed is refused before anything is written", async () => {
+  const { databaseManager, enqueued } = setup();
+  const segments = weldedSegments(3);
+  const noteId = seedNote(databaseManager, { segments });
+  const before = databaseManager.getNote(noteId).transcript;
+
+  const result = await invoke("split-note-calls", noteId, [
+    cutAt(segments, SEGMENTS_PER_CALL),
+    { lineIndex: SEGMENTS_PER_CALL * 2, expectedText: "words that were edited away" },
+  ]);
+
+  assert.deepEqual(result, { success: false, reason: "transcript-changed", childNoteIds: [] });
+  assert.equal(databaseManager.getNote(noteId).transcript, before);
+  assert.deepEqual(enqueued, []);
+});
+
+test("a chosen cut is refused when the note's timing cannot be cut safely", async () => {
+  const { databaseManager } = setup();
+  const segments = weldedSegments(3).map((segment) => ({ ...segment, timestamp: null }));
+  const noteId = seedNote(databaseManager, { segments });
+
+  const result = await invoke("split-note-calls", noteId, [cutAt(segments, SEGMENTS_PER_CALL)]);
+
+  assert.equal(result.success, false);
+  assert.equal(result.reason, "unsafe-timing");
+});
+
+test("a split of chosen cuts is refused while the note's pipeline is running", async () => {
+  const { handlers, databaseManager } = setup();
+  const segments = weldedSegments(3);
+  const noteId = seedNote(databaseManager, { segments });
+  queuePipelineJob(handlers, noteId, { status: "running" });
+
+  const result = await invoke("split-note-calls", noteId, [cutAt(segments, SEGMENTS_PER_CALL)]);
+
+  assert.deepEqual(result, { success: false, reason: "pipeline-running" });
+});
+
+test("more cuts than the cap are refused instead of being split part way", async () => {
+  const { databaseManager } = setup();
+  const segments = weldedSegments(3);
+  const noteId = seedNote(databaseManager, { segments });
+  const many = Array.from({ length: 17 }, () => cutAt(segments, SEGMENTS_PER_CALL));
+
+  const result = await invoke("split-note-calls", noteId, many);
+
+  assert.equal(result.success, false);
+  assert.equal(result.reason, "too-many-parts");
+});
+
+// ── The clock a child's relative stamps count from ──────────────────────────
+
+const relativeChildOf = async (databaseManager, handlerChannel, args) => {
+  const segments = singleCallSegments().map((segment, i) => ({
+    ...segment,
+    timestamp: 600 + i * SPACING_SECONDS,
+  }));
+  const noteId = seedNote(databaseManager, { segments });
+  databaseManager.setNoteCreatedAt(noteId, "2026-10-02 09:10:00");
+  databaseManager.updateNote(noteId, { split_parent_note_id: 4242, slice_start_s: 600 });
+  const result = await invoke(handlerChannel, noteId, ...args(segments));
+  return { segments, noteId, result };
+};
+
+test("a child with relative stamps and no origin anchors at created_at minus its slice start", async () => {
+  const { databaseManager } = setup();
+
+  const { segments, result } = await relativeChildOf(databaseManager, "split-note-at-line", (s) => [
+    10,
+    {},
+    s[10].text,
+  ]);
+
+  const grandchild = databaseManager.getNote(result.childNoteIds[0]);
+  const expected = new Date(Date.UTC(2026, 9, 2, 9, 0, 0) + segments[10].timestamp * 1000)
+    .toISOString()
+    .slice(0, 19)
+    .replace("T", " ");
+  assert.equal(grandchild.created_at, expected);
+});
+
+test("the same anchor holds when the cut comes from a chosen cut", async () => {
+  const { databaseManager } = setup();
+
+  const { segments, result } = await relativeChildOf(databaseManager, "split-note-calls", (s) => [
+    [{ lineIndex: 10, expectedText: s[10].text }],
+  ]);
+
+  const grandchild = databaseManager.getNote(result.childNoteIds[0]);
+  const expected = new Date(Date.UTC(2026, 9, 2, 9, 0, 0) + segments[10].timestamp * 1000)
+    .toISOString()
+    .slice(0, 19)
+    .replace("T", " ");
+  assert.equal(grandchild.created_at, expected);
+});
+
+test("a parent that kept its own created_at is not shifted by its slice start", async () => {
+  const { databaseManager } = setup();
+  const segments = singleCallSegments();
+  const noteId = seedNote(databaseManager, { segments });
+  databaseManager.setNoteCreatedAt(noteId, "2026-10-02 09:00:00");
+  databaseManager.updateNote(noteId, { split_parent_note_id: noteId, slice_start_s: 300 });
+
+  const result = await invoke("split-note-at-line", noteId, 10, {}, segments[10].text);
+
+  const child = databaseManager.getNote(result.childNoteIds[0]);
+  assert.equal(child.created_at, "2026-10-02 09:04:10");
+});
+
+const datedAt = (seconds) =>
+  new Date(Date.UTC(2026, 9, 2, 9, 0, 0) + seconds * 1000)
+    .toISOString()
+    .slice(0, 19)
+    .replace("T", " ");
+
+const relativeChild = (databaseManager) => {
+  const segments = singleCallSegments().map((segment, i) => ({
+    ...segment,
+    timestamp: 600 + i * SPACING_SECONDS,
+  }));
+  const noteId = seedNote(databaseManager, { segments });
+  databaseManager.setNoteCreatedAt(noteId, "2026-10-02 09:10:00");
+  databaseManager.updateNote(noteId, { split_parent_note_id: 4242, slice_start_s: 600 });
+  return { segments, noteId };
+};
+
+test("two chosen cuts on a child with relative stamps date both grandchildren from the call's start", async () => {
+  const { databaseManager } = setup();
+  const { segments, noteId } = relativeChild(databaseManager);
+
+  const result = await invoke("split-note-calls", noteId, [
+    cutAt(segments, 8),
+    cutAt(segments, 16),
+  ]);
+
+  assert.equal(result.success, true);
+  assert.deepEqual(
+    result.childNoteIds.map((id) => databaseManager.getNote(id).created_at),
+    [datedAt(segments[8].timestamp), datedAt(segments[16].timestamp)]
+  );
+});
+
+test("a child split twice in separate requests dates the second grandchild from the call's start", async () => {
+  const { databaseManager } = setup();
+  const { segments, noteId } = relativeChild(databaseManager);
+
+  const first = await invoke("split-note-at-line", noteId, 16, {}, segments[16].text);
+  const second = await invoke("split-note-at-line", noteId, 8, {}, segments[8].text);
+
+  assert.equal(
+    databaseManager.getNote(first.childNoteIds[0]).created_at,
+    datedAt(segments[16].timestamp)
+  );
+  assert.equal(
+    databaseManager.getNote(second.childNoteIds[0]).created_at,
+    datedAt(segments[8].timestamp)
+  );
+});
+
+test("a split keeps the chain to the recording's first note instead of pointing the parent at itself", async () => {
+  const { databaseManager } = setup();
+  const { segments, noteId } = relativeChild(databaseManager);
+
+  await invoke("split-note-at-line", noteId, 10, {}, segments[10].text);
+
+  assert.equal(databaseManager.getNote(noteId).split_parent_note_id, 4242);
+});
+
+test("an original recording still anchors at its own created_at across repeated splits", async () => {
+  const { databaseManager } = setup();
+  const segments = singleCallSegments();
+  const noteId = seedNote(databaseManager, { segments });
+  databaseManager.setNoteCreatedAt(noteId, "2026-10-02 09:00:00");
+
+  const first = await invoke("split-note-at-line", noteId, 16, {}, segments[16].text);
+  const second = await invoke("split-note-at-line", noteId, 8, {}, segments[8].text);
+
+  assert.equal(databaseManager.getNote(noteId).split_parent_note_id, noteId);
+  assert.equal(
+    databaseManager.getNote(first.childNoteIds[0]).created_at,
+    datedAt(segments[16].timestamp)
+  );
+  assert.equal(
+    databaseManager.getNote(second.childNoteIds[0]).created_at,
+    datedAt(segments[8].timestamp)
+  );
+});
+
+// ── Keeping a recording as one ──────────────────────────────────────────────
+
+test("keeping a recording as one writes the flag and asks for its notes when there are none", async () => {
+  const { databaseManager, enqueued } = setup();
+  const noteId = seedNote(databaseManager, { segments: weldedSegments() });
+
+  const result = await invoke("dismiss-note-call-split", noteId);
+
+  assert.deepEqual(result, { success: true });
+  assert.equal(databaseManager.getNote(noteId).call_split_dismissed, 1);
+  assert.deepEqual(enqueued, [
+    {
+      key: `regenerate-notes-${noteId}`,
+      kind: "regenerate-notes",
+      payload: { noteId, onlyIfMissing: true },
+    },
+  ]);
+});
+
+test("keeping a recording as one never queues a regeneration over existing notes", async () => {
+  const { databaseManager, enqueued } = setup();
+  const noteId = seedNote(databaseManager, { segments: weldedSegments() });
+  databaseManager.updateNote(noteId, { enhanced_content: "## Notes" });
+
+  await invoke("dismiss-note-call-split", noteId);
+
+  assert.deepEqual(enqueued, []);
+});
+
+for (const status of ["pending", "running"]) {
+  test(`keeping a recording as one queues nothing while its pipeline is ${status}`, async () => {
+    const { handlers, databaseManager, enqueued } = setup();
+    const noteId = seedNote(databaseManager, { segments: weldedSegments() });
+    queuePipelineJob(handlers, noteId, { status });
+
+    const result = await invoke("dismiss-note-call-split", noteId);
+
+    assert.equal(result.success, true);
+    assert.equal(databaseManager.getNote(noteId).call_split_dismissed, 1);
+    assert.deepEqual(enqueued, []);
+  });
+}
+
+// ── A recording that stops waiting gets its notes ───────────────────────────
+
+const settleListeners = () => new Promise((resolve) => setTimeout(resolve, 60));
+
+const regenerationsOf = (enqueued) => enqueued.filter((job) => job.kind === "regenerate-notes");
+
+test("notes are written once a waiting recording's transcript stops showing a call ending", async () => {
+  const { databaseManager, enqueued } = setup();
+  const noteId = seedNote(databaseManager, { segments: weldedSegments() });
+  const listed = await invoke("get-note-retry-steps", [noteId]);
+  assert.equal(listed.awaitingSplit[noteId], true);
+
+  databaseManager.updateNote(noteId, { transcript: JSON.stringify(singleCallSegments()) });
+  await settleListeners();
+
+  assert.deepEqual(regenerationsOf(enqueued), [
+    {
+      key: `regenerate-notes-${noteId}`,
+      kind: "regenerate-notes",
+      payload: { noteId, onlyIfMissing: true },
+    },
+  ]);
+});
+
+test("a transcript change that leaves the recording waiting queues nothing", async () => {
+  const { databaseManager, enqueued } = setup();
+  const noteId = seedNote(databaseManager, { segments: weldedSegments() });
+  await invoke("get-note-retry-steps", [noteId]);
+
+  databaseManager.updateNote(noteId, { transcript: JSON.stringify(weldedSegments()) });
+  await settleListeners();
+
+  assert.deepEqual(regenerationsOf(enqueued), []);
+});
+
+test("a recording that was never waiting is not given notes by a transcript change", async () => {
+  const { databaseManager, enqueued } = setup();
+  const noteId = seedNote(databaseManager, { segments: singleCallSegments() });
+
+  databaseManager.updateNote(noteId, { transcript: JSON.stringify(singleCallSegments()) });
+  await settleListeners();
+
+  assert.deepEqual(regenerationsOf(enqueued), []);
+});
+
+test("a waiting recording that has notes by the time it stops waiting is left alone", async () => {
+  const { databaseManager, enqueued } = setup();
+  const noteId = seedNote(databaseManager, { segments: weldedSegments() });
+  await invoke("get-note-retry-steps", [noteId]);
+  databaseManager.updateNote(noteId, { enhanced_content: "## Notes" });
+
+  databaseManager.updateNote(noteId, { transcript: JSON.stringify(singleCallSegments()) });
+  await settleListeners();
+
+  assert.deepEqual(regenerationsOf(enqueued), []);
+});
+
+test("a waiting recording whose pipeline is already running is left to that pipeline", async () => {
+  const { handlers, databaseManager, enqueued } = setup();
+  const noteId = seedNote(databaseManager, { segments: weldedSegments() });
+  await invoke("get-note-retry-steps", [noteId]);
+  queuePipelineJob(handlers, noteId, { status: "running" });
+
+  databaseManager.updateNote(noteId, { transcript: JSON.stringify(singleCallSegments()) });
+  await settleListeners();
+
+  assert.deepEqual(regenerationsOf(enqueued), []);
+});
+
+// ── Keep as one landing while the pipeline was finishing ────────────────────
+
+const finishPipelineJob = (handlers, noteId) =>
+  handlers.backgroundJobQueue.emit("status", {
+    jobId: `post-call-retry-${noteId}`,
+    status: "complete",
+  });
+
+test("a recording kept as one while its pipeline was ending gets notes once that job is done", async () => {
+  const { handlers, databaseManager, enqueued } = setup();
+  const noteId = seedNote(databaseManager, { segments: weldedSegments() });
+  databaseManager.updateNote(noteId, { call_split_dismissed: 1 });
+
+  finishPipelineJob(handlers, noteId);
+  await settleListeners();
+
+  assert.deepEqual(regenerationsOf(enqueued), [
+    {
+      key: `regenerate-notes-${noteId}`,
+      kind: "regenerate-notes",
+      payload: { noteId, onlyIfMissing: true },
+    },
+  ]);
+});
+
+test("a finished pipeline job queues nothing for a recording that was not kept as one", async () => {
+  const { handlers, databaseManager, enqueued } = setup();
+  const noteId = seedNote(databaseManager, { segments: weldedSegments() });
+
+  finishPipelineJob(handlers, noteId);
+  await settleListeners();
+
+  assert.deepEqual(regenerationsOf(enqueued), []);
+});
+
+test("a finished pipeline job queues nothing when the kept recording already has notes", async () => {
+  const { handlers, databaseManager, enqueued } = setup();
+  const noteId = seedNote(databaseManager, { segments: weldedSegments() });
+  databaseManager.updateNote(noteId, { call_split_dismissed: 1, enhanced_content: "## Notes" });
+
+  finishPipelineJob(handlers, noteId);
+  await settleListeners();
+
+  assert.deepEqual(regenerationsOf(enqueued), []);
+});
+
+test("a finished job that is not a pipeline job is ignored", async () => {
+  const { handlers, databaseManager, enqueued } = setup();
+  const noteId = seedNote(databaseManager, { segments: weldedSegments() });
+  databaseManager.updateNote(noteId, { call_split_dismissed: 1 });
+
+  handlers.backgroundJobQueue.emit("status", {
+    jobId: `regenerate-notes-${noteId}`,
+    status: "complete",
+  });
+  await settleListeners();
+
+  assert.deepEqual(regenerationsOf(enqueued), []);
+});
+
+// ── Reprocess runs the notes as asked ───────────────────────────────────────
+
+test("an explicit reprocess carries its waiver into the queued pipeline job", async () => {
+  const { databaseManager, enqueued } = setup();
+  const noteId = seedNote(databaseManager, { segments: weldedSegments() });
+
+  await invoke("retry-pipeline-step", noteId, "retranscribe", { allowOverwrite: true });
+  await invoke("retry-pipeline-step", noteId, "notes");
+
+  assert.deepEqual(
+    enqueued.map((job) => job.payload),
+    [
+      { noteId, fromStep: "retranscribe", allowOverwrite: true },
+      { noteId, fromStep: "notes" },
+    ]
+  );
+});
+
+const pendingRetryOf = (handlers, noteId, payload) => {
+  handlers.backgroundJobQueue.enqueueKind = () => false;
+  const key = `post-call-retry-${noteId}`;
+  handlers._jobStore.insert(key, "post-call-pipeline", payload);
+  return () =>
+    JSON.parse(
+      handlers._jobStore.db.prepare("SELECT payload FROM jobs WHERE job_key = ?").get(key).payload
+    );
+};
+
+test("an explicit reprocess that meets a pending retry widens it instead of being dropped", async () => {
+  const { handlers, databaseManager } = setup();
+  const noteId = seedNote(databaseManager, { segments: weldedSegments() });
+  const payloadNow = pendingRetryOf(handlers, noteId, { noteId, fromStep: "notes" });
+
+  const result = await invoke("retry-pipeline-step", noteId, "retranscribe", {
+    allowOverwrite: true,
+  });
+
+  assert.deepEqual(result, { success: true, queued: true });
+  assert.deepEqual(payloadNow(), { noteId, fromStep: "retranscribe", allowOverwrite: true });
+});
+
+test("a later step never narrows the pending retry that starts earlier", async () => {
+  const { handlers, databaseManager } = setup();
+  const noteId = seedNote(databaseManager, { segments: weldedSegments() });
+  const payloadNow = pendingRetryOf(handlers, noteId, { noteId, fromStep: "classify" });
+
+  await invoke("retry-pipeline-step", noteId, "notes", { allowOverwrite: true });
+
+  assert.deepEqual(payloadNow(), { noteId, fromStep: "classify", allowOverwrite: true });
+});
+
+test("a plain retry that meets a pending one adds no waiver", async () => {
+  const { handlers, databaseManager } = setup();
+  const noteId = seedNote(databaseManager, { segments: weldedSegments() });
+  const payloadNow = pendingRetryOf(handlers, noteId, { noteId, fromStep: "notes" });
+
+  await invoke("retry-pipeline-step", noteId, "title");
+
+  assert.deepEqual(payloadNow(), { noteId, fromStep: "title" });
+});
+
+test("a retry with nothing pending to widen reports that it queued nothing", async () => {
+  const { handlers, databaseManager } = setup();
+  const noteId = seedNote(databaseManager, { segments: weldedSegments() });
+  handlers.backgroundJobQueue.enqueueKind = () => false;
+
+  const result = await invoke("retry-pipeline-step", noteId, "notes", { allowOverwrite: true });
+
+  assert.deepEqual(result, { success: true, queued: false });
 });

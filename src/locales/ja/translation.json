@@ -1905,7 +1905,8 @@
       "timeNow": "たった今",
       "minutesAgo": "{{count}}分前",
       "hoursAgo": "{{count}}時間前",
-      "daysAgo": "{{count}}日前"
+      "daysAgo": "{{count}}日前",
+      "awaitingSplit": "分割待ち"
     },
     "upload": {
       "title": "音声をアップロード",
@@ -2086,7 +2087,7 @@
       "splitting": "分割中…",
       "dismiss": "閉じる",
       "confirmTitle": "この録音を {{count}} 件のノートに分割しますか？",
-      "confirmDescription": "各通話がそれぞれのノートになり、独自のノートと日付を持ちます。生成済みのノート、話者名、会議の種類は最初の通話に残ります。この操作は取り消せません。",
+      "confirmDescription": "チェックを入れた区切りごとに、独自のノートと日付を持つ別のノートになります。チェックを外した区切りはノートの中に残り、再び提案されることはありません。この録音のノートは、残った部分に合わせて書き直されます。この操作は取り消せません。",
       "done": "{{count}} 件のノートに分割しました。",
       "failed": "分割できません。通話の境界が見つかりませんでした。",
       "failedMissing": "そのノートはもう存在しません。",
@@ -2096,7 +2097,13 @@
       "failedPartway": "途中で問題が発生しました。一部の通話はすでに別のノートになっている可能性があります。ノートを開き直して確認してください。",
       "failedPipelineRunning": "この録音のノートはまだ生成中です。完了してからもう一度お試しください。",
       "failedUnknown": "分割を完了できませんでした。",
-      "failedUnsafe": "この録音はタイミング情報の都合上、確実に分割できないため、何も変更していません。"
+      "failedUnsafe": "この録音はタイミング情報の都合上、確実に分割できないため、何も変更していません。",
+      "messageWaiting": "この録音は{{count}}件の別々の通話のようです。分割するか、1つの録音として保持すると、ノートが作成されます。",
+      "splitCount": "{{count}}件のノートに分割",
+      "keepAsOne": "1つの録音として保持",
+      "howTo": "分割する位置を選ぶには、文字起こしの行にカーソルを合わせてハサミをクリックします。通話中は、レコーダーのNEXTで新しいノートが始まります。",
+      "waitForTranscript": "文字起こしの準備ができたら分割できます。",
+      "wholeRecordingNotes": "分割するまで、これらのノートは録音全体について書かれています。"
     },
     "reprocessAll": {
       "label": "すべての会議を再処理",
@@ -2138,6 +2145,16 @@
       "commit": "2つのノートに分割",
       "splitHere": "ここで分割",
       "unsafe": "この録音はタイミング情報の都合上、確実に分割できません"
+    },
+    "splitReview": {
+      "title": "分割する位置を選択",
+      "silenceMinutes": "{{minutes}}分",
+      "silenceHoursMinutes": "{{hours}}時間{{minutes}}分",
+      "silenceDaysHours": "{{days}}日{{hours}}時間",
+      "afterSilence": "{{at}} · {{silence}}の無音の後",
+      "startsWith": "新しい通話の始まり：「{{text}}」",
+      "noneChosen": "分割する位置を1つ以上選んでください。",
+      "cutLabel": "{{at}}で分割"
     }
   },
   "dictionary": {

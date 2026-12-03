@@ -19,6 +19,7 @@ const { MainProcessInference } = require("./mainProcessInference");
 const { runNoteAction } = require("./noteActionRunner");
 const { segmentOffsetsSeconds } = require("./transcriptSegmentIndex");
 const { markZeroForNote } = require("./recordingMarks");
+const { noteAwaitsSplit } = require("./noteAwaitsSplit");
 const {
   formatUserContextBlock,
   fitUserContextBlock,
@@ -188,6 +189,7 @@ class PostCallPipelineManager {
     onNoteCreated = undefined,
     onNoteReindexed = undefined,
     enqueueChildPipeline = undefined,
+    onNotesAwaitSplit = undefined,
   }) {
     this._broadcast = broadcast;
     this._db = databaseManager;
@@ -200,6 +202,7 @@ class PostCallPipelineManager {
     this._onNoteCreated = onNoteCreated;
     this._onNoteReindexed = onNoteReindexed;
     this._enqueueChildPipeline = enqueueChildPipeline;
+    this._onNotesAwaitSplit = onNotesAwaitSplit;
     // Absent in the tests that construct this manager directly, and absent for
     // any caller with no local model available; both fall back to one call.
     this._resolveModelContext = resolveModelContext;
@@ -280,17 +283,21 @@ class PostCallPipelineManager {
 
     // Step 5: Generate notes
     if (fromIndex <= 4) {
-      const transcriptGeneratedFrom = this._transcriptAsOfNow(noteId, transcript);
-      const speakerNames = this._captureSpeakerNames(noteId, transcriptGeneratedFrom);
-      const notesResult = await this._runStep(noteId, "notes", () =>
-        this._generateNotes(noteId, transcriptGeneratedFrom)
-      );
-      if (notesResult.error) return;
-      if (notesResult.value) {
-        this._db.updateNote(noteId, this._generatedNotesUpdate(notesResult.value));
-        this._recordGeneratedSpeakerNames(noteId, speakerNames);
-        this._broadcastNoteUpdate(noteId);
-        this._rescheduleIfTranscriptMovedOn(noteId, transcriptGeneratedFrom);
+      if (options.allowOverwrite !== true && (await this._notesAwaitSplit(noteId))) {
+        this._emitAwaitingSplit(noteId);
+      } else {
+        const transcriptGeneratedFrom = this._transcriptAsOfNow(noteId, transcript);
+        const speakerNames = this._captureSpeakerNames(noteId, transcriptGeneratedFrom);
+        const notesResult = await this._runStep(noteId, "notes", () =>
+          this._generateNotes(noteId, transcriptGeneratedFrom)
+        );
+        if (notesResult.error) return;
+        if (notesResult.value) {
+          this._db.updateNote(noteId, this._generatedNotesUpdate(notesResult.value));
+          this._recordGeneratedSpeakerNames(noteId, speakerNames);
+          this._broadcastNoteUpdate(noteId);
+          this._rescheduleIfTranscriptMovedOn(noteId, transcriptGeneratedFrom);
+        }
       }
     }
 
@@ -307,7 +314,19 @@ class PostCallPipelineManager {
 
     const transcript = note.transcript || note.content;
 
-    if (step === "notes") {
+    if (step === "notes" && options.onlyIfMissing === true && this._hasStoredNotes(note)) {
+      debugLogger.info(
+        "Pipeline: notes already exist, nothing to write",
+        { noteId, reason: "only-if-missing" },
+        "meeting"
+      );
+    } else if (
+      step === "notes" &&
+      options.allowOverwrite !== true &&
+      (await this._notesAwaitSplit(noteId))
+    ) {
+      this._emitAwaitingSplit(noteId);
+    } else if (step === "notes") {
       const speakerNames = this._captureSpeakerNames(noteId, transcript);
       const result = await this._runStep(noteId, "notes", () =>
         this._generateNotes(noteId, transcript)
@@ -343,6 +362,39 @@ class PostCallPipelineManager {
     }
 
     this._emitStatus(noteId, "pipeline", "complete");
+  }
+
+  _hasStoredNotes(note) {
+    return Boolean(note && note.enhanced_content && String(note.enhanced_content).trim());
+  }
+
+  async _notesAwaitSplit(noteId) {
+    try {
+      if (!(await noteAwaitsSplit(this._db.getNote(noteId)))) return false;
+      return this._db.getNote(noteId)?.call_split_dismissed !== 1;
+    } catch (err) {
+      debugLogger.warn(
+        "Pipeline: could not check whether the recording waits for a split, writing the notes",
+        { noteId, error: err.message },
+        "meeting"
+      );
+      return false;
+    }
+  }
+
+  _emitAwaitingSplit(noteId) {
+    this._onNotesAwaitSplit?.(noteId);
+    this._broadcast("post-call-pipeline-status", {
+      noteId,
+      step: "notes",
+      status: "skipped",
+      reason: "awaiting-split",
+    });
+    debugLogger.info(
+      "Pipeline: notes wait for the recording to be split or kept as one",
+      { noteId },
+      "meeting"
+    );
   }
 
   // Reads the note itself rather than trusting run()'s snapshot: re-transcription

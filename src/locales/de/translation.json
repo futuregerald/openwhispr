@@ -1794,7 +1794,8 @@
       "timeNow": "Jetzt",
       "minutesAgo": "vor {{count}}m",
       "hoursAgo": "vor {{count}}h",
-      "daysAgo": "vor {{count}}T"
+      "daysAgo": "vor {{count}}T",
+      "awaitingSplit": "Wartet auf eine Aufteilung"
     },
     "editor": {
       "untitled": "Unbenannt",
@@ -2086,7 +2087,7 @@
       "splitting": "Wird aufgeteilt…",
       "dismiss": "Ausblenden",
       "confirmTitle": "Diese Aufnahme in {{count}} Notizen aufteilen?",
-      "confirmDescription": "Jeder Anruf wird zu einer eigenen Notiz mit eigenen Notizen und eigenem Datum. Die erzeugten Notizen, die Sprechernamen und der Besprechungstyp bleiben beim ersten Anruf. Das lässt sich nicht rückgängig machen.",
+      "confirmDescription": "Jeder angekreuzte Schnitt wird zu einer eigenen Notiz mit eigenen Notizen und eigenem Datum. Nicht angekreuzte Schnitte bleiben in der Notiz und werden nicht erneut angeboten. Die Notizen dieser Aufnahme werden für den verbleibenden Teil neu geschrieben. Das lässt sich nicht rückgängig machen.",
       "done": "In {{count}} Notizen aufgeteilt.",
       "failed": "Nichts aufzuteilen — es wurde keine Grenze zwischen Anrufen gefunden.",
       "failedMissing": "Diese Notiz existiert nicht mehr.",
@@ -2096,7 +2097,13 @@
       "failedPartway": "Mitten im Vorgang ist etwas schiefgegangen. Einige Anrufe sind möglicherweise schon eigene Notizen – öffne die Notiz erneut, um nachzusehen.",
       "failedPipelineRunning": "Für diese Aufnahme werden noch Notizen erstellt. Versuche es erneut, wenn das abgeschlossen ist.",
       "failedUnknown": "Das Teilen konnte nicht abgeschlossen werden.",
-      "failedUnsafe": "Die Zeitangaben dieser Aufnahme lassen sich nicht zuverlässig teilen, daher wurde nichts geändert."
+      "failedUnsafe": "Die Zeitangaben dieser Aufnahme lassen sich nicht zuverlässig teilen, daher wurde nichts geändert.",
+      "messageWaiting": "Diese Aufnahme sieht aus wie {{count}} getrennte Gespräche. Die Notizen werden geschrieben, sobald du sie aufteilst oder als eine Aufnahme behältst.",
+      "splitCount": "In {{count}} Notizen aufteilen",
+      "keepAsOne": "Als eine Aufnahme behalten",
+      "howTo": "Um die Schnittstelle selbst zu wählen, zeige im Transkript auf eine Zeile und klicke auf die Schere. Während eines Gesprächs startet NEXT im Recorder eine neue Notiz.",
+      "waitForTranscript": "Du kannst aufteilen, sobald das Transkript fertig ist.",
+      "wholeRecordingNotes": "Diese Notizen beschreiben die ganze Aufnahme, bis sie aufgeteilt wird."
     },
     "reprocessAll": {
       "label": "Alle Meetings neu verarbeiten",
@@ -2138,6 +2145,16 @@
       "commit": "In zwei Notizen teilen",
       "splitHere": "Hier teilen",
       "unsafe": "Die Zeitangaben dieser Aufnahme lassen sich nicht zuverlässig teilen"
+    },
+    "splitReview": {
+      "title": "Wähle, wo aufgeteilt wird",
+      "silenceMinutes": "{{minutes}} Min.",
+      "silenceHoursMinutes": "{{hours}} Std. {{minutes}} Min.",
+      "silenceDaysHours": "{{days}} T. {{hours}} Std.",
+      "afterSilence": "{{at}} · nach {{silence}} Stille",
+      "startsWith": "Neues Gespräch beginnt: „{{text}}“",
+      "noneChosen": "Wähle mindestens eine Stelle zum Aufteilen.",
+      "cutLabel": "Bei {{at}} aufteilen"
     }
   },
   "dictionary": {

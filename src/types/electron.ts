@@ -481,16 +481,29 @@ declare global {
       ) => Promise<{ success: boolean; error?: string; noteId?: number }>;
       retryPipelineStep?: (
         noteId: number,
-        fromStep: string
+        fromStep: string,
+        options?: { allowOverwrite?: boolean }
       ) => Promise<{ success: boolean; error?: string; queued?: boolean }>;
       scanNoteCallBoundaries?: (noteId: number) => Promise<{
         success: boolean;
         noteId?: number;
         boundaryCount?: number;
         callCount?: number;
+        cuts?: Array<{
+          lineIndex: number;
+          text: string;
+          atSeconds: number;
+          atMs: number | null;
+          gapSeconds: number;
+          reasons: string[];
+          contentBacked: boolean;
+        }>;
         error?: string;
       }>;
-      splitNoteCalls?: (noteId: number) => Promise<{
+      splitNoteCalls?: (
+        noteId: number,
+        cuts?: Array<{ lineIndex: number; expectedText?: string }>
+      ) => Promise<{
         success: boolean;
         parentNoteId?: number;
         childNoteIds?: number[];
@@ -514,6 +527,7 @@ declare global {
       getNoteRetrySteps?: (noteIds: number[]) => Promise<{
         success: boolean;
         steps?: Record<number, string | null>;
+        awaitingSplit?: Record<number, boolean>;
         error?: string;
       }>;
       reprocessAllMeetings?: () => Promise<{ success: boolean; count: number; error?: string }>;

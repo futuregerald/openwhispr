@@ -1872,7 +1872,8 @@
       "timeNow": "now",
       "minutesAgo": "{{count}}m",
       "hoursAgo": "{{count}}h",
-      "daysAgo": "{{count}}d"
+      "daysAgo": "{{count}}d",
+      "awaitingSplit": "Waiting for a split"
     },
     "editor": {
       "untitled": "Untitled",
@@ -2164,7 +2165,7 @@
       "splitting": "Splitting…",
       "dismiss": "Dismiss",
       "confirmTitle": "Split this recording into {{count}} notes?",
-      "confirmDescription": "Each call becomes its own note, with its own notes and date. The generated notes, speaker names and meeting type stay with the first call. This cannot be undone.",
+      "confirmDescription": "Each ticked cut becomes its own note, with its own notes and date. Cuts you leave unticked stay inside the note and are not offered again. The notes of this recording are written again for what is left in it. This cannot be undone.",
       "done": "Split into {{count}} notes.",
       "failed": "Nothing to split — no call boundary was found.",
       "failedMissing": "That note no longer exists.",
@@ -2174,7 +2175,13 @@
       "failedPartway": "Something went wrong partway through. Some calls may already be separate notes — reopen the note to see where it got to.",
       "failedPipelineRunning": "Notes are still being generated for this recording. Try again when that finishes.",
       "failedUnknown": "The split could not be completed.",
-      "failedUnsafe": "This recording's timing can't be split reliably, so nothing was changed."
+      "failedUnsafe": "This recording's timing can't be split reliably, so nothing was changed.",
+      "messageWaiting": "This recording looks like {{count}} separate calls. Notes will be written after you split it, or keep it as one recording.",
+      "splitCount": "Split into {{count}} notes",
+      "keepAsOne": "Keep as one recording",
+      "howTo": "To choose where to cut, point at a line in the transcript and click the scissors. During a call, NEXT on the recorder starts a new note.",
+      "waitForTranscript": "You can split once the transcript is ready.",
+      "wholeRecordingNotes": "These notes describe the whole recording until it is split."
     },
     "reprocessAll": {
       "label": "Reprocess all meetings",
@@ -2216,6 +2223,16 @@
       "commit": "Split into two notes",
       "splitHere": "Split here",
       "unsafe": "This recording's timing can't be split reliably"
+    },
+    "splitReview": {
+      "title": "Choose where to split",
+      "silenceMinutes": "{{minutes}} min",
+      "silenceHoursMinutes": "{{hours}} h {{minutes}} min",
+      "silenceDaysHours": "{{days}} d {{hours}} h",
+      "afterSilence": "{{at}} · after {{silence}} of silence",
+      "startsWith": "New call starts: “{{text}}”",
+      "noneChosen": "Tick at least one place to split.",
+      "cutLabel": "Split at {{at}}"
     }
   },
   "dictionary": {

@@ -1834,7 +1834,8 @@
       "timeNow": "maintenant",
       "minutesAgo": "il y a {{count}}m",
       "hoursAgo": "il y a {{count}}h",
-      "daysAgo": "il y a {{count}}j"
+      "daysAgo": "il y a {{count}}j",
+      "awaitingSplit": "En attente d’une division"
     },
     "editor": {
       "untitled": "Sans titre",
@@ -2126,7 +2127,7 @@
       "splitting": "Division…",
       "dismiss": "Ignorer",
       "confirmTitle": "Diviser cet enregistrement en {{count}} notes ?",
-      "confirmDescription": "Chaque appel devient sa propre note, avec ses propres notes et sa propre date. Les notes générées, les noms des intervenants et le type de réunion restent avec le premier appel. Cette action est irréversible.",
+      "confirmDescription": "Chaque coupure cochée devient sa propre note, avec ses propres notes et sa propre date. Les coupures non cochées restent dans la note et ne sont plus proposées. Les notes de cet enregistrement sont réécrites pour la partie qui reste. Cette action est irréversible.",
       "done": "Divisé en {{count}} notes.",
       "failed": "Rien à diviser : aucune limite entre appels n'a été trouvée.",
       "failedMissing": "Cette note n'existe plus.",
@@ -2136,7 +2137,13 @@
       "failedPartway": "Quelque chose a échoué en cours de route. Certains appels sont peut-être déjà des notes distinctes — réouvrez la note pour voir.",
       "failedPipelineRunning": "Les notes de cet enregistrement sont encore en cours de génération. Réessayez quand ce sera terminé.",
       "failedUnknown": "La division n'a pas pu aboutir.",
-      "failedUnsafe": "Le minutage de cet enregistrement ne permet pas de le scinder de façon fiable ; rien n'a été modifié."
+      "failedUnsafe": "Le minutage de cet enregistrement ne permet pas de le scinder de façon fiable ; rien n'a été modifié.",
+      "messageWaiting": "Cet enregistrement ressemble à {{count}} appels distincts. Les notes seront rédigées après que vous l’aurez divisé, ou conservé comme un seul enregistrement.",
+      "splitCount": "Diviser en {{count}} notes",
+      "keepAsOne": "Garder comme un seul enregistrement",
+      "howTo": "Pour choisir où couper, pointez une ligne de la transcription et cliquez sur les ciseaux. Pendant un appel, NEXT sur l’enregistreur démarre une nouvelle note.",
+      "waitForTranscript": "Vous pourrez diviser dès que la transcription sera prête.",
+      "wholeRecordingNotes": "Ces notes décrivent tout l’enregistrement tant qu’il n’est pas divisé."
     },
     "reprocessAll": {
       "label": "Retraiter toutes les réunions",
@@ -2178,6 +2185,16 @@
       "commit": "Scinder en deux notes",
       "splitHere": "Scinder ici",
       "unsafe": "Le minutage de cet enregistrement ne permet pas de le scinder de façon fiable"
+    },
+    "splitReview": {
+      "title": "Choisir où diviser",
+      "silenceMinutes": "{{minutes}} min",
+      "silenceHoursMinutes": "{{hours}} h {{minutes}} min",
+      "silenceDaysHours": "{{days}} j {{hours}} h",
+      "afterSilence": "{{at}} · après {{silence}} de silence",
+      "startsWith": "Le nouvel appel commence : « {{text}} »",
+      "noneChosen": "Cochez au moins un endroit où diviser.",
+      "cutLabel": "Diviser à {{at}}"
     }
   },
   "dictionary": {

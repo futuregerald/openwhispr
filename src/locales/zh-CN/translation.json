@@ -1794,7 +1794,8 @@
       "timeNow": "刚刚",
       "minutesAgo": "{{count}} 分钟前",
       "hoursAgo": "{{count}} 小时前",
-      "daysAgo": "{{count}} 天前"
+      "daysAgo": "{{count}} 天前",
+      "awaitingSplit": "等待拆分"
     },
     "editor": {
       "untitled": "无标题",
@@ -2086,7 +2087,7 @@
       "splitting": "正在拆分…",
       "dismiss": "忽略",
       "confirmTitle": "将这段录音拆分为 {{count}} 条笔记？",
-      "confirmDescription": "每个通话会成为独立的笔记，有自己的笔记内容和日期。已生成的笔记、说话人姓名和会议类型会留在第一个通话上。此操作无法撤销。",
+      "confirmDescription": "每个勾选的切分点会成为独立的笔记，有自己的笔记内容和日期。未勾选的切分点会保留在原笔记中，不会再次提示。这段录音的笔记会针对剩下的部分重新生成。此操作无法撤销。",
       "done": "已拆分为 {{count}} 条笔记。",
       "failed": "没有可拆分的内容 — 未找到通话边界。",
       "failedMissing": "该笔记已不存在。",
@@ -2096,7 +2097,13 @@
       "failedPartway": "中途出错了。部分通话可能已经成为独立的笔记，请重新打开笔记查看。",
       "failedPipelineRunning": "此录音的笔记仍在生成中，请在完成后重试。",
       "failedUnknown": "无法完成拆分。",
-      "failedUnsafe": "此录音的时间信息无法可靠拆分，因此未作任何更改。"
+      "failedUnsafe": "此录音的时间信息无法可靠拆分，因此未作任何更改。",
+      "messageWaiting": "这段录音看起来包含 {{count}} 通独立的通话。拆分后，或选择保留为一段录音后，才会生成笔记。",
+      "splitCount": "拆分为 {{count}} 条笔记",
+      "keepAsOne": "保留为一段录音",
+      "howTo": "要自行选择拆分位置，请将鼠标指向转录中的某一行并点击剪刀。通话期间，在录音器上点击 NEXT 会开始一条新笔记。",
+      "waitForTranscript": "转录准备好后即可拆分。",
+      "wholeRecordingNotes": "在拆分之前，这些笔记描述的是整段录音。"
     },
     "reprocessAll": {
       "label": "重新处理所有会议",
@@ -2138,6 +2145,16 @@
       "commit": "拆分为两条笔记",
       "splitHere": "在此拆分",
       "unsafe": "此录音的时间信息无法可靠拆分"
+    },
+    "splitReview": {
+      "title": "选择拆分位置",
+      "silenceMinutes": "{{minutes}} 分钟",
+      "silenceHoursMinutes": "{{hours}} 小时 {{minutes}} 分钟",
+      "silenceDaysHours": "{{days}} 天 {{hours}} 小时",
+      "afterSilence": "{{at}} · 静音 {{silence}} 之后",
+      "startsWith": "新通话开始：“{{text}}”",
+      "noneChosen": "请至少勾选一个拆分位置。",
+      "cutLabel": "在 {{at}} 拆分"
     }
   },
   "dictionary": {

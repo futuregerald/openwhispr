@@ -1794,7 +1794,8 @@
       "timeNow": "Agora",
       "minutesAgo": "{{count}}m",
       "hoursAgo": "{{count}}h",
-      "daysAgo": "{{count}}d"
+      "daysAgo": "{{count}}d",
+      "awaitingSplit": "Aguardando uma divisão"
     },
     "editor": {
       "untitled": "Sem título",
@@ -2086,7 +2087,7 @@
       "splitting": "Dividindo…",
       "dismiss": "Descartar",
       "confirmTitle": "Dividir esta gravação em {{count}} notas?",
-      "confirmDescription": "Cada chamada passa a ser a sua própria nota, com as suas próprias notas e data. As notas geradas, os nomes dos participantes e o tipo de reunião ficam com a primeira chamada. Isto não pode ser desfeito.",
+      "confirmDescription": "Cada corte marcado passa a ser a sua própria nota, com as suas próprias notas e data. Os cortes que deixar por marcar ficam dentro da nota e não voltam a ser sugeridos. As notas desta gravação são escritas de novo para a parte que fica. Isto não pode ser desfeito.",
       "done": "Dividida em {{count}} notas.",
       "failed": "Nada a dividir — nenhum limite entre chamadas foi encontrado.",
       "failedMissing": "Essa nota já não existe.",
@@ -2096,7 +2097,13 @@
       "failedPartway": "Algo falhou a meio. Algumas chamadas podem já ser notas separadas — reabra a nota para ver.",
       "failedPipelineRunning": "As notas desta gravação ainda estão sendo geradas. Tente de novo quando terminar.",
       "failedUnknown": "Não foi possível concluir a divisão.",
-      "failedUnsafe": "A marcação de tempo desta gravação não permite dividi-la com segurança, então nada foi alterado."
+      "failedUnsafe": "A marcação de tempo desta gravação não permite dividi-la com segurança, então nada foi alterado.",
+      "messageWaiting": "Esta gravação parece conter {{count}} chamadas separadas. As notas serão escritas depois que você a dividir ou mantê-la como uma só gravação.",
+      "splitCount": "Dividir em {{count}} notas",
+      "keepAsOne": "Manter como uma só gravação",
+      "howTo": "Para escolher onde cortar, aponte para uma linha da transcrição e clique na tesoura. Durante uma chamada, NEXT no gravador inicia uma nova nota.",
+      "waitForTranscript": "Você poderá dividir quando a transcrição estiver pronta.",
+      "wholeRecordingNotes": "Estas notas descrevem a gravação inteira até que ela seja dividida."
     },
     "reprocessAll": {
       "label": "Reprocessar todas as reuniões",
@@ -2138,6 +2145,16 @@
       "commit": "Dividir em duas notas",
       "splitHere": "Dividir aqui",
       "unsafe": "A marcação de tempo desta gravação não permite dividi-la com segurança"
+    },
+    "splitReview": {
+      "title": "Escolha onde dividir",
+      "silenceMinutes": "{{minutes}} min",
+      "silenceHoursMinutes": "{{hours}} h {{minutes}} min",
+      "silenceDaysHours": "{{days}} d {{hours}} h",
+      "afterSilence": "{{at}} · após {{silence}} de silêncio",
+      "startsWith": "A nova chamada começa: “{{text}}”",
+      "noneChosen": "Marque pelo menos um ponto para dividir.",
+      "cutLabel": "Dividir em {{at}}"
     }
   },
   "dictionary": {
