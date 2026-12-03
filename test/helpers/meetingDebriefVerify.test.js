@@ -82,6 +82,8 @@ test("an empty body is returned untouched", () => {
     unverifiedQuotes: 0,
     invalidTimestamps: 0,
     reanchoredCitations: 0,
+    normalisedRanges: 0,
+    misattributedQuotes: 0,
   });
 });
 
@@ -362,4 +364,196 @@ test("a stamp joined to the quote by a connector is still its citation", () => {
     TRANSCRIPT
   );
   assert.equal(r.text, 'Dana said "we shipped it in March, two weeks late" at [00:42].');
+});
+
+const fs = require("node:fs");
+const path = require("node:path");
+
+const BASELINE = JSON.parse(
+  fs.readFileSync(
+    path.join(__dirname, "..", "fixtures", "note-quality", "a2-baseline-excerpts.json"),
+    "utf8"
+  )
+);
+const T189 = BASELINE["189-r1-transcript"].join("\n");
+const T190 = BASELINE["190-r1-transcript"].join("\n");
+const T157 = BASELINE["157-r1-transcript"].join("\n");
+const T190_RECORDER = T190.replaceAll("] You:", "] Recorder:");
+
+test("189 r1: the two ranges the model wrote in Gaps become their first stamp", () => {
+  const body = BASELINE["189-r1-gaps-ranges"].join("\n");
+  assert.match(body, /\[09:19-10:19\]/);
+  assert.match(body, /\[20:20-20:53\]/);
+  const r = verifyDebriefSection(body, T189);
+  assert.equal(r.normalisedRanges, 2);
+  assert.equal(r.invalidTimestamps, 0);
+  assert.ok(r.text.includes("[09:19]") && r.text.includes("[20:20]"));
+  assert.ok(!r.text.includes("10:19") && !r.text.includes("20:53"));
+});
+
+test("190 r1: a bracket-dash-bracket range keeps its first stamp", () => {
+  const r = verifyDebriefSection(BASELINE["190-r1-disagree-range"][0], T190);
+  assert.equal(r.normalisedRanges, 1);
+  assert.ok(r.text.endsWith("pull out of the project [15:50]."));
+  assert.ok(!r.text.includes("[16:24]"));
+});
+
+test("a three-digit-minute range is normalised against three-digit stamps", () => {
+  const r = verifyDebriefSection("She swapped beds twice [722:43-732:53].", T157);
+  assert.equal(r.text, "She swapped beds twice [722:43].");
+  assert.equal(r.normalisedRanges, 1);
+});
+
+test("a split range whose start is not a stamp keeps a valid end and counts the dead start", () => {
+  const r = verifyDebriefSection("Wren wants the beds as is [01:00]-[16:24].", T190);
+  assert.equal(r.text, "Wren wants the beds as is [16:24].");
+  assert.equal(r.invalidTimestamps, 1);
+  assert.equal(r.normalisedRanges, 0);
+});
+
+test("a split range with a valid start drops only the end", () => {
+  const r = verifyDebriefSection("Wren wants the beds as is [16:24]-[01:00].", T190);
+  assert.equal(r.text, "Wren wants the beds as is [16:24].");
+  assert.equal(r.normalisedRanges, 1);
+  assert.equal(r.invalidTimestamps, 0);
+});
+
+test("a split range with neither end a stamp is removed and both are counted", () => {
+  const r = verifyDebriefSection("Wren wants the beds as is [01:00]-[02:00].", T190);
+  assert.equal(r.text, "Wren wants the beds as is.");
+  assert.equal(r.invalidTimestamps, 2);
+});
+
+test("a bracketed range that is not a pair of turn stamps is left alone", () => {
+  const expectedInvalid = new Map([["Open from [09:00-17:00] daily.", 1]]);
+  for (const body of [
+    "Open from [15:50-17:00] daily.",
+    "Open from [09:00-17:00] daily.",
+    "The [Q1-Q2] plan and the [a-b] case.",
+  ]) {
+    const r = verifyDebriefSection(body, T190);
+    assert.equal(r.text, body);
+    assert.equal(r.normalisedRanges, 0);
+    assert.equal(r.invalidTimestamps, expectedInvalid.get(body) ?? 0);
+  }
+});
+
+test("only the observed range forms are normalised", () => {
+  for (const body of [
+    "Spoke [15:50–16:24] about it.",
+    "Spoke [15:50 — 16:24] about it.",
+    "Spoke [15:50-16:24](https://example.com) about it.",
+  ]) {
+    assert.equal(verifyDebriefSection(body, T190).normalisedRanges, 0, body);
+  }
+  assert.equal(verifyDebriefSection("Spoke [15:50] to [16:24].", T190).normalisedRanges, 0);
+});
+
+const attribution = (body, transcript = T190_RECORDER) =>
+  verifyDebriefSection(body, transcript, "", { checkAttribution: true }).misattributedQuotes;
+
+const QUOTE_22_33 = '"If you two can\'t settle on a layout"';
+
+test("190: a recorder line credited to Speaker 1 is counted, and nothing is rewritten", () => {
+  const body = `Speaker 1 stated, ${QUOTE_22_33} [22:33].`;
+  assert.equal(attribution(body), 1);
+  assert.equal(
+    verifyDebriefSection(body, T190_RECORDER, "", { checkAttribution: true }).text,
+    body
+  );
+});
+
+test("the attribution check is off unless asked for", () => {
+  const body = `Speaker 1 stated, ${QUOTE_22_33} [22:33].`;
+  assert.equal(verifyDebriefSection(body, T190_RECORDER).misattributedQuotes, 0);
+});
+
+test("attribution never fires on 'You should note that', a missing verb, or a true attribution", () => {
+  assert.equal(attribution(`You should note that ${QUOTE_22_33} [22:33].`), 0);
+  assert.equal(attribution(`Speaker 1 and Recorder discussed ${QUOTE_22_33} [22:33].`), 0);
+  assert.equal(attribution(`Recorder stated, ${QUOTE_22_33} [22:33].`), 0);
+  assert.equal(
+    attribution('Speaker 1 said "Wren doesn\'t seem to be like planning anything new" [16:24].'),
+    0
+  );
+});
+
+test("attribution needs the quote within forty characters and no other quote between", () => {
+  assert.equal(
+    attribution(
+      `Speaker 1 said that after a long and winding preamble about nothing much, ${QUOTE_22_33}.`
+    ),
+    0
+  );
+  assert.equal(attribution(`Speaker 1 said "no" and then ${QUOTE_22_33} [22:33].`), 0);
+});
+
+test("a quote that sits in turns of two different labels is not attributed", () => {
+  const transcript = [
+    "[00:00] Recorder: we should ship the new billing page next week",
+    "[00:10] Speaker 1: we should ship the new billing page next week",
+  ].join("\n");
+  assert.equal(
+    attribution(
+      'Speaker 2 said "we should ship the new billing page next week" [00:10].',
+      transcript
+    ),
+    0
+  );
+  assert.equal(
+    attribution(
+      'Speaker 3 said "we should ship the new billing page next week" [00:10].',
+      transcript
+    ),
+    0
+  );
+});
+
+test("a quote that cannot be found in any turn is never attributed", () => {
+  assert.equal(attribution('Speaker 1 said "nobody ever said this sentence aloud" [22:33].'), 0);
+});
+
+const LONG_TRANSCRIPT = [
+  "[1012:34] You: We joined the recordings.",
+  "[7050:01] Dana: We shipped it in March, two weeks late.",
+].join("\n");
+
+test("four-digit minutes: a real citation survives and a hallucinated one is removed and counted", () => {
+  const real = verifyDebriefSection("Dana answered at [1012:34].", LONG_TRANSCRIPT);
+  assert.equal(real.text, "Dana answered at [1012:34].");
+  assert.equal(real.invalidTimestamps, 0);
+  const fake = verifyDebriefSection("Dana answered at [1234:56].", LONG_TRANSCRIPT);
+  assert.equal(fake.text, "Dana answered.");
+  assert.equal(fake.invalidTimestamps, 1);
+});
+
+test("four-digit minutes: comma runs, ranges and re-anchoring work", () => {
+  const run = verifyDebriefSection("Said [1012:34, 7050:01].", LONG_TRANSCRIPT);
+  assert.equal(run.text, "Said [1012:34] [7050:01].");
+  const range = verifyDebriefSection("Said [1012:34-7050:01].", LONG_TRANSCRIPT);
+  assert.equal(range.text, "Said [1012:34].");
+  assert.equal(range.normalisedRanges, 1);
+  const split = verifyDebriefSection("Said [1012:34]-[7050:01].", LONG_TRANSCRIPT);
+  assert.equal(split.text, "Said [1012:34].");
+  const anchored = verifyDebriefSection(
+    'Dana said "we shipped it in March, two weeks late" [1012:34].',
+    LONG_TRANSCRIPT
+  );
+  assert.ok(anchored.text.includes('late" [7050:01].'));
+  assert.equal(anchored.reanchoredCitations, 1);
+});
+
+test("a one-bracket range whose start is not a turn stamp is counted and left as written", () => {
+  const r = verifyDebriefSection("Dana said so [07:13-00:42].", TRANSCRIPT);
+  assert.equal(r.text, "Dana said so [07:13-00:42].");
+  assert.equal(r.invalidTimestamps, 1);
+});
+
+test("verify: removing an invalid citation never leaves an empty list item", () => {
+  const empty = /^\s*(?:[-*+]|\d+[.)])(?:\s*\[[ xX]\])?\s*$/m;
+  for (const line of ["- [99:59]", "1. [99:59]", "2) [99:59]", "- [ ] [99:59]", "* [x] [99:59]"]) {
+    const r = verifyDebriefSection(`Keep [00:42]\n${line}\nAfter`, TRANSCRIPT);
+    assert.doesNotMatch(r.text, empty, line);
+    assert.equal(r.text, "Keep [00:42]\nAfter", line);
+  }
 });

@@ -24,7 +24,7 @@ const { CONTEXT_BLOCK_MARKERS } = require("./userContextBlock.js");
 
 const TURN_MERGE_GAP_SECONDS = 30;
 const FILLER_PATTERN = /\b(?:uh+(?:-huh)?|um+|erm|hmm+|mm-hmm)\b[,.]?\s*/gi;
-const TOKEN_PATTERN = /\{\{(me_label|me|transcript|instruction|analyze)\}\}/g;
+const TOKEN_PATTERN = /\{\{(me_label|me|transcript|instruction|analyze|bullet_limit)\}\}/g;
 
 // The prompts fence the transcript and the analysis with plain-English markers,
 // which anyone audible in a meeting can pronounce. Left alone, a speaker saying
@@ -52,6 +52,12 @@ const KIND_MAX_TOKENS = 8;
 const KIND_TEMPERATURE = 0;
 const PROBE_MAX_TOKENS = 400;
 const PROBE_TEMPERATURE = 0.1;
+const DEFAULT_PROBE_BULLETS = "1-4";
+const COMMIT_BULLET_CAP = 12;
+const COMMIT_TOKENS_PER_BULLET = 75;
+const COMMIT_MAX_TOKENS = COMMIT_BULLET_CAP * COMMIT_TOKENS_PER_BULLET;
+const RECORDER_LABEL = "Recorder";
+const RECORDER_LABEL_FALLBACK = "Note taker";
 const SECTION_TEMPERATURE = 0.3;
 
 const EVALUATION_KINDS = { step: "kind", contains: ["interview", "evaluation"] };
@@ -85,7 +91,7 @@ You are writing ONE section of a private debrief for "{{me_label}}" (the person 
 const KIND_PROMPT_TAIL = `In one word, what kind of meeting was this? Choose one: interview, evaluation, one-on-one, team, planning, customer, vendor, other.
 `;
 
-const PROBE_PROMPT_TAIL = `Answer in 1-4 short bullets. Cite [mm:ss] timestamps from the transcript. Use the speakers' labels; "{{me_label}}" means the person who recorded this meeting. Quote exactly when quoting. If there is nothing, answer exactly: nothing. Do not invent anything.
+const PROBE_PROMPT_TAIL = `Answer in {{bullet_limit}} short bullets. Cite [mm:ss] timestamps from the transcript. Cite one [mm:ss] per bracket, never a range or a list. Use the speakers' labels; "{{me_label}}" means the person who recorded this meeting. Quote exactly when quoting. If there is nothing, answer exactly: nothing. Do not invent anything.
 `;
 
 const SECTION_PROMPT_TAIL = `Rules:
@@ -96,6 +102,7 @@ const SECTION_PROMPT_TAIL = `Rules:
 - Never write the analysis labels (such as DRIVER, CANDOR, UNASKED) in your text.
 - Leave out anything that has nothing to report; never write sentences like "there were no unasked questions".
 - A commitment belongs to the person who said they would do it ("I'll send you..." belongs to the speaker).
+- Lines labelled "{{me_label}}" are the reader's own words: write them as "you" (for example "you said ..."), and as **{{me_label}}:** when they own a commitment.
 - Plain, direct language. No filler. No tables, horizontal rules or block quotes.
 - Short paragraphs, three sentences at most. Prefer bullets for more than two parallel points; one idea per bullet.
 - Bold the subject of a bullet where it helps: "- **Hiring:** ...".
@@ -133,6 +140,7 @@ const PROBES = [
   {
     name: "p_outcomes",
     instruction: `List each story or example someone told about their past work. For each, did they state a concrete business result: adoption, revenue, customer impact, time saved, whether it shipped on time, or whether their call turned out right? Describing the process or the decision is NOT a result. Mark each: business result stated / business result not stated.`,
+    when: EVALUATION_KINDS,
     maxTokens: PROBE_MAX_TOKENS,
     temperature: PROBE_TEMPERATURE,
   },
@@ -156,8 +164,9 @@ const PROBES = [
   },
   {
     name: "p_commit",
-    instruction: `List every commitment anyone made, including small ones like "I'll email you my questions". Who, what, when, their exact words, and how firm it sounded.`,
-    maxTokens: PROBE_MAX_TOKENS,
+    instruction: `List every commitment anyone made: something a speaker said they, or their side, will do after this point. Count plans stated as "we're going to", "that's the plan", "let me …", "I'll …", and small ones like "I'll email you my questions". Arranging a follow-up ("we'll set up a call next week") is a commitment. One bullet per commitment: who (the label on the line; "we" means that speaker and their side), what, when if stated, one [mm:ss], and at most 15 exact words. These are not commitments: saying when you are free or available, things already done before or during the meeting, advice or requests to someone else, jokes, and anything the speaker says they will not commit to.`,
+    bullets: `1-${COMMIT_BULLET_CAP}`,
+    maxTokens: COMMIT_MAX_TOKENS,
     temperature: PROBE_TEMPERATURE,
   },
   {
@@ -254,8 +263,8 @@ Then one line starting **Lean:** with your lean and what would change it (VERDIC
   {
     name: "commitments",
     heading: "## Commitments",
-    instruction: `Checkboxes from COMMITMENTS and the transcript, including small ones like sending questions later. Format: - [ ] **Name:** action — deadline if stated — confidence High/Medium/Low with a few words of why. If there were none, write: None made. Saying when you are free, and things already done during the meeting, are not commitments.`,
-    maxTokens: 400,
+    instruction: `Checkboxes from COMMITMENTS and the transcript, one item per commitment, including small ones. Format: - [ ] **Name:** action — deadline if stated — confidence High/Medium/Low with a few words of why. If there were none, write: None made. Saying when you are free, and things already done during the meeting, are not commitments.`,
+    maxTokens: COMMIT_MAX_TOKENS,
     temperature: SECTION_TEMPERATURE,
   },
   {
@@ -306,9 +315,15 @@ function buildKindPrompt(transcript, recorderLabel) {
   });
 }
 
-function buildProbePrompt(transcript, instruction, recorderLabel) {
+function buildProbePrompt(
+  transcript,
+  instruction,
+  recorderLabel,
+  bulletLimit = DEFAULT_PROBE_BULLETS
+) {
   return render(PROBE_PROMPT_TEMPLATE, {
     ...recorderTokens(recorderLabel),
+    bullet_limit: bulletLimit,
     transcript: neutraliseMarkers(transcript),
     instruction: renderInstruction(instruction, recorderLabel),
   });
@@ -392,6 +407,59 @@ function resolveRecorderLabel(segments) {
   return String(recorder?.label ?? "").trim() || null;
 }
 
+const labelKey = (label) =>
+  String(label ?? "")
+    .trim()
+    .toLowerCase();
+
+const mentionsLabel = (candidate, texts) => {
+  const word = new RegExp(
+    `(?<![\\p{L}\\p{N}_])${candidate.replace(/\s+/g, "\\s+")}(?![\\p{L}\\p{N}_])`,
+    "iu"
+  );
+  return texts.some((text) => word.test(String(text ?? "")));
+};
+
+function debriefRecorderLabel(segments, placeholder, extraTexts = []) {
+  const current = resolveRecorderLabel(segments);
+  const standIn = String(placeholder ?? "").trim();
+  if (!current || !standIn || labelKey(current) !== labelKey(standIn)) {
+    return { label: current, restoreTo: null };
+  }
+  const list = segments || [];
+  const unchanged = { label: current, restoreTo: null };
+  const spoken = list.map((segment) => segment?.text);
+  const otherLabels = list
+    .map((segment) => String(segment?.label ?? "").trim())
+    .filter((label) => label && labelKey(label) !== labelKey(RECORDER_LABEL));
+  if (mentionsLabel("recorder", [...spoken, ...otherLabels, ...[].concat(extraTexts)]))
+    return unchanged;
+  const taken = new Set(
+    list
+      .filter((segment) => labelKey(segment?.label) !== labelKey(current))
+      .map((segment) => labelKey(segment?.label))
+  );
+  const texts = [...spoken, ...[].concat(extraTexts)];
+  const label = [RECORDER_LABEL, RECORDER_LABEL_FALLBACK].find(
+    (candidate) => !taken.has(labelKey(candidate)) && !mentionsLabel(candidate, texts)
+  );
+  return label ? { label, restoreTo: standIn } : unchanged;
+}
+
+function relabelRecorder(segments, from, to) {
+  const fromKey = labelKey(from);
+  return (segments || []).map((segment) =>
+    labelKey(segment?.label) === fromKey ? { ...segment, label: to } : segment
+  );
+}
+
+function prepareDebriefSegments(segments, placeholder, extraTexts = []) {
+  const original = resolveRecorderLabel(segments);
+  const { label, restoreTo } = debriefRecorderLabel(segments, placeholder, extraTexts);
+  if (!restoreTo) return { segments, recorderLabel: label, restoreTo: null };
+  return { segments: relabelRecorder(segments, original, label), recorderLabel: label, restoreTo };
+}
+
 module.exports = {
   PROBES,
   SECTIONS,
@@ -413,5 +481,10 @@ module.exports = {
   topicsInstruction,
   renderDebriefTranscript,
   resolveRecorderLabel,
+  debriefRecorderLabel,
+  relabelRecorder,
+  prepareDebriefSegments,
   formatDebriefTimestamp,
+  DEFAULT_PROBE_BULLETS,
+  COMMIT_BULLET_CAP,
 };

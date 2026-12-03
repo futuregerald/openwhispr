@@ -8,6 +8,7 @@ const { retranscribeNoteTranscript } = require("./retranscribeNoteTranscript");
 const { i18nMain, SUPPORTED_UI_LANGUAGES } = require("./i18nMain");
 const { MainProcessInference } = require("./mainProcessInference");
 const { runNoteAction } = require("./noteActionRunner");
+const { segmentOffsetsSeconds } = require("./transcriptSegmentIndex");
 const { markZeroForNote } = require("./recordingMarks");
 const {
   formatUserContextBlock,
@@ -30,6 +31,7 @@ const {
   gapsInstruction,
   renderDebriefTranscript,
   resolveRecorderLabel,
+  prepareDebriefSegments,
   topicsInstruction,
 } = require("./meetingDebriefPrompts");
 const { runMeetingDebrief, DEBRIEF_DEFAULT_DEADLINE_MS } = require("./meetingDebriefRunner");
@@ -1001,8 +1003,7 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
       return null;
     }
 
-    const recorderLabel = resolveRecorderLabel(segments);
-    if (!recorderLabel) {
+    if (!resolveRecorderLabel(segments)) {
       debugLogger.notice(
         "Pipeline: debrief skipped, nobody in the transcript is the recorder",
         { noteId, segments: segments.length },
@@ -1019,6 +1020,12 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
       );
       return null;
     }
+
+    const prepared = prepareDebriefSegments(segments, i18nMain.t("transcript.speaker.you"), [
+      userContext,
+      meetingTypeTemplate,
+    ]);
+    const { segments: debriefSegments, recorderLabel } = prepared;
 
     const { contextSize, isGpuBackend } = await this._resolveModelContext(config.model);
 
@@ -1040,7 +1047,7 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
     const budgetTokens = Math.floor((contextSize || MIN_CONTEXT) * PROMPT_SHARE);
     const sectionTokens = estimatePromptTokens(
       buildSectionPrompt(
-        renderDebriefTranscript(segments),
+        renderDebriefTranscript(debriefSegments),
         DEBRIEF_WORST_CASE_ANALYSIS,
         longestDebriefSectionInstruction(meetingTypeTemplate),
         recorderLabel
@@ -1081,7 +1088,7 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
             requestTimeoutMs: timing.requestTimeoutMs,
           }),
         deadlineMs: timing.deadlineMs,
-        segments,
+        prepared,
         meetingTypeTemplate,
         userContextBlock: contextBlock,
         onProgress: ({ phase }) => {
@@ -1106,6 +1113,13 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
           dedupedCommitments: result.dedupedCommitments,
           reanchoredCitations: result.reanchoredCitations,
           droppedSentences: result.droppedSentences,
+          strippedLabels: result.strippedLabels,
+          droppedDuplicateLines: result.droppedDuplicateLines,
+          normalisedRanges: result.normalisedRanges,
+          misattributedQuotes: result.misattributedQuotes,
+          restoredRecorderLabels: result.restoredRecorderLabels,
+          unrestoredRecorderLabels: result.unrestoredRecorderLabels,
+          recorderLabel,
           contextSize,
           largestPromptTokens,
           requestTimeoutMs: timing.requestTimeoutMs,
@@ -1180,20 +1194,27 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
       const parsed = JSON.parse(transcript);
       if (!Array.isArray(parsed)) return [];
       const speakerMappings = buildSpeakerMappings(this._db, noteId);
+      const offsets = segmentOffsetsSeconds(parsed, this._transcriptOriginMs(noteId));
       return parsed
-        .map((s) => ({
+        .map((s, index) => ({
           label: resolveSpeaker(s, speakerMappings),
           text: String(s.text ?? ""),
-          // The debrief renderer cites [mm:ss] and merges turns on a 30s gap.
-          // Without these three fields every line is [00:00] and the whole
-          // transcript merges into one turn per speaker.
-          timestamp: Number(s.timestamp) || 0,
+          timestamp: offsets[index],
           speaker: s.speaker,
           source: s.source,
         }))
         .filter((s) => s.text.trim());
     } catch {
       return [];
+    }
+  }
+
+  _transcriptOriginMs(noteId) {
+    try {
+      const origin = this._db.getNote(noteId)?.transcript_origin_ms;
+      return Number.isFinite(origin) ? origin : null;
+    } catch {
+      return null;
     }
   }
 
@@ -1269,4 +1290,5 @@ module.exports = {
   debriefTiming,
   debriefSectionInstructionCandidates,
   longestDebriefSectionInstruction,
+  DEBRIEF_WORST_CASE_ANALYSIS,
 };

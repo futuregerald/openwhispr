@@ -1,6 +1,6 @@
 const BOX = "\\\\?\\[ \\\\?\\]";
 const ITEM_LINE = new RegExp(`^\\s*[-*+]?\\s*${BOX}\\s*(\\S.*)$`);
-const CITATION = /\\?\[(\d{1,3}:[0-5]\d(?::[0-5]\d)?)\\?\]/g;
+const CITATION = /\\?\[(\d+:[0-5]\d(?::[0-5]\d)?)\\?\]/g;
 const BOLD_OWNER = /^\*\*([^*]+?)\*\*\s*:?\s*/;
 const DUPLICATE_JACCARD = 0.8;
 const DISTINGUISHING_WORD = new RegExp(

@@ -11,6 +11,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Commitments now lists up to twelve commitments instead of four. The question
+  asked about commitments counts plans such as "we're going to", "that's the
+  plan" and "let me", counts arranging a follow-up, and leaves out saying when
+  you are free, things already done, advice or requests to someone else,
+  jokes, and anything someone said they would not commit to. The Commitments
+  section has room for as many as the question allows.
+- While writing the notes, your own lines are labelled "Recorder" instead of
+  "You", so the label is no longer confused with people saying "you". The
+  finished notes still call you "you" and "You:". If you renamed yourself, the
+  label is left as it was. If another speaker is already called "Recorder",
+  "Note taker" is used instead; the label is left unchanged when both are taken
+  or when the word appears anywhere in the meeting, your saved context or the
+  meeting type's template.
+- For meetings that are not interviews or evaluations, the notes no longer look for stories
+  about past work.
+- A timestamp written as a range inside one bracket, such as [20:20-20:53], or
+  as two brackets joined by a dash, such as [15:50]-[16:24], becomes its first
+  moment when that moment is in the transcript. A one-bracket range is
+  changed only when both ends are in the transcript, and one whose start is
+  not is counted as a bad timestamp and left as written. For two brackets
+  joined by a dash, a bad start with a good end keeps the end, and two bad
+  ends are removed. Questions about timestamps now ask for one per bracket.
+- Working labels such as "Driver:" or "Candid:" in bold at the start of a bullet
+  are removed whatever their case; the bullet's text stays. The pipeline log now
+  counts removed labels and removed sentences separately, and also reports
+  normalised ranges, restored recorder labels and quotes that look credited to
+  the wrong speaker (counted only; the text is not changed).
 - Meeting notes now list each action item once. When the Commitments section
   has a checklist, an action list under Topics, the TL;DR or Gaps & Risks is
   removed only for the items Commitments already has; an item Commitments is
@@ -23,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   transcript and to attribute words only to the label on their line. A name
   that someone only mentioned is written as "Speaker 3 (introduced themselves
   as Jay)" instead of being given to a speaker as if it were theirs.
-- For meetings that are not interviews, Gaps & Risks is told to leave out
+- For meetings that are not interviews or evaluations, Gaps & Risks is told to leave out
   greetings, personal life, holidays and scheduling chatter, and to keep only
   points that could change a decision, a deadline, an owner, money, a customer
   or a risk. Dynamics & Subtext skips small talk, and Commitments no longer
@@ -48,6 +75,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   example "Use checkboxes. Attribute to the responsible person.") are removed.
   When the model lists action items for a stretch of a long call, "I" is now
   read as the person speaking that line.
+
+### Fixed
+
+- Notes for some recordings showed timestamps as very long numbers, such as
+  [29735764535:35], in the meeting debrief, and the debrief did not group each
+  person's consecutive lines properly. Those recordings stored some times as
+  clock times instead of seconds from the start; every line is now counted from
+  the start of the recording, the same as in the transcript.
+- Timestamps in the notes for very long or joined recordings are now checked
+  against the transcript even when the minutes run past 999, such as
+  [1012:34]. Before, those timestamps were never checked, so an invented one
+  could stay in the notes. They are also styled like other timestamps in the
+  note.
 
 ## [1.42.2] - 2026-12-02
 

@@ -2182,13 +2182,13 @@ test("a database without getUserContext degrades to no context, not a crash", as
 // did. That closed a 151-byte under-measurement on its own, and it is what makes
 // the block's cost visible to the check at all.
 test("a context that will not fit makes the debrief drop it, not skip", async () => {
-  // contextSize 12220 -> a 7,332-token budget against a ~7,162-token section
+  // contextSize 13657 -> an 8,194-token budget against a ~8,022-token section
   // prompt: the debrief fits, a 377-token block does not.
   const mocks = withUserContext(debriefMocks(WORDY_DEBRIEF_SEGMENTS), "x".repeat(1200));
   const calls = debriefInference(mocks);
 
   await runDebriefNotes(mocks, {
-    resolveModelContext: async () => ({ contextSize: 12220, isGpuBackend: true }),
+    resolveModelContext: async () => ({ contextSize: 13657, isGpuBackend: true }),
   });
 
   const kindCall = calls.find((c) => isKindPrompt(c.text));
@@ -2201,7 +2201,7 @@ test("a context that will not fit makes the debrief drop it, not skip", async ()
 });
 
 test("the debrief's fit check charges for its own system prompt", async () => {
-  // A budget of 7,200 tokens sits inside the 42-token window the system prompt
+  // A budget of 8,040 tokens sits inside the 44-token window the system prompt
   // occupies: the section prompt alone fits, the real largest prompt does not.
   // Without that term the debrief clears a check it should fail, then has all
   // nineteen calls refused.
@@ -2209,7 +2209,7 @@ test("the debrief's fit check charges for its own system prompt", async () => {
   const calls = debriefInference(mocks);
 
   await runDebriefNotes(mocks, {
-    resolveModelContext: async () => ({ contextSize: 12000, isGpuBackend: true }),
+    resolveModelContext: async () => ({ contextSize: 13400, isGpuBackend: true }),
   });
 
   assert.ok(
@@ -2239,18 +2239,18 @@ test("the debrief carries the context in its system prompt when it fits", async 
 // reserve everything the gate three lines later charges for; when it reserved
 // only the section prompt there was a band, as wide as the system prompt (42
 // tokens), where the block was admitted and the gate then rejected the run.
-// contextSize 12600 sits inside that band for this transcript.
+// contextSize 14037 sits inside that band for this transcript.
 test("a user context never turns a debrief that would run into one that is skipped", async () => {
   const withContext = withUserContext(debriefMocks(WORDY_DEBRIEF_SEGMENTS), "x".repeat(1200));
   const withContextCalls = debriefInference(withContext);
   await runDebriefNotes(withContext, {
-    resolveModelContext: async () => ({ contextSize: 12600, isGpuBackend: true }),
+    resolveModelContext: async () => ({ contextSize: 14037, isGpuBackend: true }),
   });
 
   const without = debriefMocks(WORDY_DEBRIEF_SEGMENTS);
   const withoutCalls = debriefInference(without);
   await runDebriefNotes(without, {
-    resolveModelContext: async () => ({ contextSize: 12600, isGpuBackend: true }),
+    resolveModelContext: async () => ({ contextSize: 14037, isGpuBackend: true }),
   });
 
   assert.ok(
@@ -3377,7 +3377,10 @@ test("the debrief survives past ten minutes when its prefill estimate earns the 
     Date.now = realNow;
   }
 
-  assert.ok(calls.some((c) => isKindPrompt(c.text)), "the debrief never started");
+  assert.ok(
+    calls.some((c) => isKindPrompt(c.text)),
+    "the debrief never started"
+  );
   assert.ok(
     !calls.some(isChunkedPrompt),
     "an 11-minute first call hit the old 10-minute deadline and fell back"
@@ -3447,6 +3450,12 @@ test("the debrief notice carries the post-processing counters", async () => {
     "dedupedCommitments",
     "reanchoredCitations",
     "droppedSentences",
+    "strippedLabels",
+    "droppedDuplicateLines",
+    "normalisedRanges",
+    "misattributedQuotes",
+    "restoredRecorderLabels",
+    "unrestoredRecorderLabels",
   ]) {
     assert.equal(typeof notice.data[key], "number", `${key} is missing from the notice`);
   }
@@ -3463,4 +3472,173 @@ test("the debrief fit check measures both Gaps instructions", () => {
   assert.ok(candidates.includes(gapsInstruction("interview")));
   assert.ok(candidates.includes(gapsInstruction("other")));
   assert.ok(candidates.every((c) => longestDebriefSectionInstruction(null).length >= c.length));
+});
+
+test("the debrief is relabelled once before the fit check, so every call and the notes follow it", async () => {
+  const mocks = debriefMocks(DEBRIEF_SEGMENTS);
+  const calls = debriefInference(mocks, { section: "- Recorder asked about the rollout [01:35]." });
+  await runDebriefNotes(mocks);
+
+  const debriefCalls = calls.filter((c) => !isChunkedPrompt(c));
+  assert.equal(debriefCalls.length, 19);
+  for (const call of debriefCalls) {
+    assert.ok(call.text.includes("] Recorder: "), "a call missed the relabelled transcript");
+    assert.ok(!call.text.includes("] You: "));
+  }
+  const note = enhancedWrites(mocks)[0].enhanced_content;
+  assert.ok(!note.includes("Recorder"), "the stored note still carries the working label");
+  assert.match(note, /You asked about the rollout/);
+});
+
+test("the debrief's worst-case analysis charges every probe's full token allowance", () => {
+  const { PROBES, ANALYSIS_LABELS } = require("../../src/helpers/meetingDebriefPrompts");
+  const { DEBRIEF_WORST_CASE_ANALYSIS } = require("../../src/helpers/postCallPipelineManager");
+  const allowance = PROBES.reduce((sum, probe) => sum + probe.maxTokens, 0);
+  const labelChars = ANALYSIS_LABELS.reduce((chars, [label]) => chars + label.length + 2, 0);
+  assert.equal(allowance, 4500);
+  assert.equal(DEBRIEF_WORST_CASE_ANALYSIS.length, Math.ceil(allowance * 5.0 + labelChars));
+});
+
+test("a user context that says recorder keeps the working label off the debrief", async () => {
+  const mocks = withUserContext(
+    debriefMocks(DEBRIEF_SEGMENTS),
+    "The Recorder app is open on the shared screen."
+  );
+  const calls = debriefInference(mocks, { section: "- You asked about the rollout [01:35]." });
+  await runDebriefNotes(mocks);
+  const debriefCalls = calls.filter((c) => !isChunkedPrompt(c));
+  assert.equal(debriefCalls.length, 19);
+  for (const call of debriefCalls) assert.ok(call.text.includes("] You: "));
+});
+
+test("the debrief's fit check measures the relabelled prompt, not the original one", async () => {
+  const { PostCallPipelineManager, longestDebriefSectionInstruction, DEBRIEF_WORST_CASE_ANALYSIS } =
+    await import("../../src/helpers/postCallPipelineManager.js");
+  const {
+    buildSectionPrompt,
+    debriefSystemPrompt,
+    renderDebriefTranscript,
+    prepareDebriefSegments,
+  } = require("../../src/helpers/meetingDebriefPrompts");
+  const { estimatePromptTokens, PROMPT_SHARE } = require("../../src/helpers/llamaContext.js");
+
+  const probe = buildManager(PostCallPipelineManager, debriefMocks(WORDY_DEBRIEF_SEGMENTS), {});
+  const segments = probe._transcriptSegments(1, JSON.stringify(WORDY_DEBRIEF_SEGMENTS));
+  const largest = (segs, label) =>
+    estimatePromptTokens(
+      buildSectionPrompt(
+        renderDebriefTranscript(segs),
+        DEBRIEF_WORST_CASE_ANALYSIS,
+        longestDebriefSectionInstruction(null),
+        label
+      )
+    ) + estimatePromptTokens(debriefSystemPrompt(label));
+  const original = largest(segments, "You");
+  const relabelled = largest(prepareDebriefSegments(segments, "You").segments, "Recorder");
+  assert.ok(relabelled > original);
+
+  const contextSize = Math.ceil((relabelled - 1) / PROMPT_SHARE);
+  const budget = Math.floor(contextSize * PROMPT_SHARE);
+  assert.ok(original <= budget && budget < relabelled, "the budget must split the two prompts");
+
+  const mocks = debriefMocks(WORDY_DEBRIEF_SEGMENTS);
+  const calls = debriefInference(mocks);
+  await runDebriefNotes(mocks, {
+    resolveModelContext: async () => ({ contextSize, isGpuBackend: true }),
+  });
+  assert.ok(
+    !calls.some((c) => isKindPrompt(c.text)),
+    "the debrief must decline on the relabelled size"
+  );
+  assert.ok(calls.some(isChunkedPrompt));
+});
+
+const EPOCH_ORIGIN_MS = 1784143912000;
+const stampedSegment = (i, timestamp, extra = {}) => ({
+  speaker: i % 2 === 0 ? "you" : "speaker_0",
+  source: i % 2 === 0 ? "mic" : "system",
+  text: `Line number ${i} of the call.`,
+  timestamp,
+  ...extra,
+});
+
+async function stampedManager(note) {
+  const { PostCallPipelineManager } = await import("../../src/helpers/postCallPipelineManager.js");
+  return new PostCallPipelineManager({
+    broadcast: () => {},
+    databaseManager: {
+      getNote: () => note,
+      getSpeakerMappings: () => [],
+      updateNote: () => ({ success: true }),
+    },
+    whisperManager: { getModelPath: () => null },
+    diarizationManager: { isAvailable: () => false },
+    inference: { processText: async () => "" },
+    convertToWav: async () => {},
+  });
+}
+
+async function renderedFor(note, segments) {
+  const manager = await stampedManager({ ...note, transcript: JSON.stringify(segments) });
+  const { renderDebriefTranscript } = require("../../src/helpers/meetingDebriefPrompts");
+  const out = manager._transcriptSegments(70, JSON.stringify(segments));
+  return { seconds: out.map((s) => s.timestamp), rendered: renderDebriefTranscript(out) };
+}
+
+test("epoch-millisecond stamps with an origin render from [00:00]", async () => {
+  const segments = [0, 31, 62, 95].map((s, i) => stampedSegment(i, EPOCH_ORIGIN_MS + s * 1000));
+  const { seconds, rendered } = await renderedFor(
+    { transcript_origin_ms: EPOCH_ORIGIN_MS },
+    segments
+  );
+  assert.deepEqual(seconds, [0, 31, 62, 95]);
+  assert.match(rendered, /^\[00:00\] /);
+  assert.match(rendered, /\[01:35\] /);
+  assert.doesNotMatch(rendered, /\[\d{4,}:/);
+});
+
+test("epoch-millisecond stamps with no origin render from the earliest line", async () => {
+  const segments = [0, 31, 62].map((s, i) => stampedSegment(i, EPOCH_ORIGIN_MS + 4000 + s * 1000));
+  const { seconds, rendered } = await renderedFor({ transcript_origin_ms: null }, segments);
+  assert.deepEqual(seconds, [0, 31, 62]);
+  assert.match(rendered, /^\[00:00\] /);
+  assert.match(rendered, /\[01:02\] /);
+});
+
+test("relative-second stamps are unchanged", async () => {
+  const segments = [3.2, 40, 75.9].map((s, i) => stampedSegment(i, s));
+  const { seconds } = await renderedFor({ transcript_origin_ms: null }, segments);
+  assert.deepEqual(seconds, [3.2, 40, 75.9]);
+});
+
+test("a recording with a few epoch mic stamps among relative ones stays on one clock", async () => {
+  const segments = [
+    stampedSegment(1, 637.885),
+    stampedSegment(2, 1784144552045),
+    stampedSegment(3, 642.889),
+    stampedSegment(5, 700),
+  ];
+  const { seconds, rendered } = await renderedFor({ transcript_origin_ms: null }, segments);
+  assert.deepEqual(seconds, [637.885, 637.885, 642.889, 700]);
+  assert.doesNotMatch(rendered, /\[\d{4,}:/);
+});
+
+test("a slice of a shared recording keeps the recording's clock, as its transcript does", async () => {
+  const segments = [1800, 1830].map((s, i) => stampedSegment(i, EPOCH_ORIGIN_MS + s * 1000));
+  const { seconds, rendered } = await renderedFor(
+    { transcript_origin_ms: EPOCH_ORIGIN_MS, slice_start_s: 1800 },
+    segments
+  );
+  assert.deepEqual(seconds, [1800, 1830]);
+  assert.match(rendered, /^\[30:00\] /);
+});
+
+test("turn merging and citations work on epoch-millisecond stamps", async () => {
+  const same = (i, s) => stampedSegment(i * 2, EPOCH_ORIGIN_MS + s * 1000, { text: `Mine ${i}.` });
+  const segments = [same(0, 0), same(1, 10), same(2, 20), same(3, 70)];
+  const { rendered } = await renderedFor({ transcript_origin_ms: EPOCH_ORIGIN_MS }, segments);
+  assert.equal(rendered.split("\n").length, 2);
+  const { verifyDebriefSection } = require("../../src/helpers/meetingDebriefVerify");
+  const checked = verifyDebriefSection("They agreed [01:10].", rendered);
+  assert.equal(checked.text, "They agreed [01:10].");
 });

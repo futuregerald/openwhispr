@@ -36,12 +36,11 @@ const SEGMENTS = [
 // One pass slot per probe and section, plus `kind` — the total the runner reports
 // to onProgress, whether or not a gated slot actually runs.
 const TOTAL_SLOTS = 1 + PROBES.length + SECTIONS.length;
-// `kind: "team"` gates out the verdict probe and the Assessment section, so an
-// ungated run is 1 + 10 + 8 = 19 and a team meeting is 1 + 9 + 7 = 17. The plan's
-// Phase 3 test list says 20 and 18; its own Phase 1 result table ("The 19 passes
-// (not 20) are kind + 10 probes + 8 sections") is the one that matches the code.
+// `kind: "team"` gates out the verdict and outcomes probes and the Assessment
+// section, so an ungated run is 1 + 10 + 8 = 19 and a team meeting is
+// 1 + 8 + 7 = 16.
 const EVALUATION_CALLS = 19;
-const TEAM_CALLS = 17;
+const TEAM_CALLS = 16;
 
 const isKindPrompt = (prompt) => prompt.includes(KIND_PROMPT_TAIL);
 const isSectionPrompt = (prompt) => prompt.includes("END OF ANALYSIS NOTES.");
@@ -50,6 +49,7 @@ const isSectionPrompt = (prompt) => prompt.includes("END OF ANALYSIS NOTES.");
 // rendering byte for byte and can identify which pass a recorded prompt is.
 const PROBE_MARKERS = {
   p_why_now: "Why is this meeting happening now?",
+  p_outcomes: "List each story or example someone told about their past work.",
   p_disagree: "For any disagreement described or happening in the meeting",
   p_verdict: "This was an interview or evaluation.",
 };
@@ -81,7 +81,7 @@ function harness(overrides = {}) {
   return { calls, progress, options };
 }
 
-test("a team meeting runs 17 passes and an interview 19", async () => {
+test("a team meeting runs 16 passes and an interview 19", async () => {
   const team = harness({ kindAnswer: "team" });
   const teamResult = await runMeetingDebrief(team.options);
 
@@ -585,7 +585,20 @@ test("filler sentences and leaked analysis labels are removed from every section
   assert.ok(!result.text.includes("no questions announced"));
   assert.ok(!result.text.includes("DRIVER"));
   assert.ok(result.text.includes("- Dana set the pace."));
-  assert.equal(result.droppedSentences, 2);
+  assert.equal(result.droppedSentences, 1);
+  assert.equal(result.strippedLabels, 1);
+});
+
+test("an exact repeated list item in a section is written once and counted", async () => {
+  const h = harness({
+    reply: (prompt) =>
+      prompt.includes(GAPS_MARKER)
+        ? "- Dana did not commit to a date [00:42].\n- Dana did not commit to a date [00:42].\n- Dana did not commit to a date [00:43]."
+        : undefined,
+  });
+  const result = await runMeetingDebrief(h.options);
+  assert.equal(result.text.split("Dana did not commit to a date [00:42].").length - 1, 1);
+  assert.equal(result.droppedDuplicateLines, 1);
 });
 
 test("a section left empty by cleanup is not written as a bare heading", async () => {
@@ -609,4 +622,179 @@ test("a quote is re-cited to the turn that holds it and the repair is counted", 
   const result = await runMeetingDebrief(h.options);
   assert.ok(result.text.includes('"we shipped it in March, two weeks late" [00:42].'));
   assert.equal(result.reanchoredCitations, 1);
+});
+
+const { prepareDebriefSegments } = require("../../src/helpers/meetingDebriefPrompts");
+
+const recorderRun = (overrides = {}) => {
+  const prepared = prepareDebriefSegments(SEGMENTS, "You");
+  return harness({ prepared, ...overrides });
+};
+
+test("a relabelled run sends Recorder to every call and never the placeholder", async () => {
+  const h = recorderRun({ kindAnswer: "interview" });
+  await runMeetingDebrief(h.options);
+  assert.equal(h.calls.length, EVALUATION_CALLS);
+  for (const call of h.calls) {
+    assert.ok(call.prompt.includes("] Recorder: "), "a call lost the relabelled transcript");
+    assert.ok(!call.prompt.includes("] You: "), "a call still shows the placeholder");
+    assert.ok(call.opts.systemPrompt.includes('"Recorder"'));
+  }
+});
+
+test("without a restoreTo nothing is relabelled and the prompts keep the segment labels", async () => {
+  const h = harness({ kindAnswer: "team" });
+  await runMeetingDebrief(h.options);
+  for (const call of h.calls) {
+    assert.ok(call.prompt.includes("] You: "));
+    assert.ok(!call.prompt.includes("Recorder"));
+  }
+});
+
+test("the transcript prefix is byte-identical across every call of a relabelled run", async () => {
+  const h = recorderRun({ kindAnswer: "interview" });
+  await runMeetingDebrief(h.options);
+  const marker = "END OF TRANSCRIPT.";
+  const first = h.calls[0].prompt;
+  const prefix = first.slice(0, first.indexOf(marker) + marker.length);
+  for (const call of h.calls) assert.ok(call.prompt.startsWith(prefix));
+});
+
+test("p_outcomes is absent for team and interviewer meetings and present for an interview", async () => {
+  const outcomes = (calls) => calls.filter((c) => isProbePrompt(c.prompt, "p_outcomes")).length;
+  const team = harness({ kindAnswer: "team" });
+  await runMeetingDebrief(team.options);
+  assert.equal(outcomes(team.calls), 0);
+  assert.equal(team.calls.length, TEAM_CALLS);
+  const interviewer = harness({ kindAnswer: "one-on-one with the interviewer" });
+  await runMeetingDebrief(interviewer.options);
+  assert.equal(outcomes(interviewer.calls), 0);
+  const interview = harness({ kindAnswer: "interview" });
+  await runMeetingDebrief(interview.options);
+  assert.equal(outcomes(interview.calls), 1);
+  assert.equal(interview.calls.length, EVALUATION_CALLS);
+  assert.ok(
+    team.calls.find((c) => isSectionPrompt(c.prompt)).prompt.includes("OUTCOMES:\nnothing")
+  );
+});
+
+test("the commitment probe gets its own limit and token budget, the others the default", async () => {
+  const h = harness({ kindAnswer: "interview" });
+  await runMeetingDebrief(h.options);
+  const probeCalls = h.calls.filter((c) => !isKindPrompt(c.prompt) && !isSectionPrompt(c.prompt));
+  assert.equal(probeCalls.length, PROBES.length);
+  const commit = probeCalls.find((c) => c.prompt.includes("List every commitment anyone made"));
+  assert.ok(commit.prompt.includes("Answer in 1-12 short bullets."));
+  assert.equal(commit.opts.maxTokens, 900);
+  for (const call of probeCalls.filter((c) => c !== commit)) {
+    assert.ok(call.prompt.includes("Answer in 1-4 short bullets."));
+    assert.equal(call.opts.maxTokens, 400);
+  }
+  const commitments = h.calls.find(
+    (c) => isSectionPrompt(c.prompt) && c.prompt.includes("one item per commitment")
+  );
+  assert.equal(commitments.opts.maxTokens, 900);
+});
+
+test("Recorder is restored before consolidation, so mixed owners across sections dedupe", async () => {
+  const h = recorderRun({
+    reply: (prompt) => {
+      if (prompt.includes(SECTION_MARKERS.generic_topics)) {
+        return "### Rollout\n\n**Recorder:** is waiting on Dana [00:42].\n\nAction items:\n- [ ] **Recorder:** send the doc [00:42]";
+      }
+      if (prompt.includes("one item per commitment")) {
+        return "- [ ] **You:** send the doc [00:42]";
+      }
+      return undefined;
+    },
+  });
+  const result = await runMeetingDebrief(h.options);
+  assert.equal(result.text.match(/send the doc/g).length, 1);
+  assert.ok(result.text.includes("- [ ] **You:** send the doc [00:42]"));
+  assert.ok(result.text.includes("**You:** is waiting on Dana"));
+  assert.ok(!result.text.includes("Recorder"));
+  assert.ok(result.restoredRecorderLabels >= 2);
+});
+
+test("Recorder in the reply to the reader is written as you, quotes are untouched", async () => {
+  const h = recorderRun({
+    reply: (prompt) =>
+      prompt.includes(SECTION_MARKERS.generic_topics)
+        ? 'Dana said Recorder asked "what slipped" and Recorder\'s plan slipped [00:42].'
+        : undefined,
+  });
+  const result = await runMeetingDebrief(h.options);
+  assert.ok(
+    result.text.includes('Dana said you asked "what slipped" and your plan slipped [00:42].')
+  );
+  assert.equal(result.restoredRecorderLabels, 2);
+  assert.equal(result.unrestoredRecorderLabels, 0);
+});
+
+test("a context that already says recorder is never relabelled, so nothing is restored", async () => {
+  const context = "\n\nThe Recorder app is open on the shared screen.";
+  const prepared = prepareDebriefSegments(SEGMENTS, "You", [context]);
+  assert.equal(prepared.restoreTo, null);
+  const h = harness({
+    prepared,
+    userContextBlock: context,
+    reply: (prompt) =>
+      prompt.includes(SECTION_MARKERS.generic_topics)
+        ? "The Recorder app was shown [00:42]."
+        : undefined,
+  });
+  const result = await runMeetingDebrief(h.options);
+  assert.ok(result.text.includes("The Recorder app was shown [00:42]."));
+  assert.equal(result.restoredRecorderLabels, 0);
+  for (const call of h.calls) assert.ok(call.prompt.includes("] You: "));
+});
+
+test("a label the meeting-type template bolds survives the leaked-label strip", async () => {
+  const h = harness({
+    meetingTypeTemplate: "### Topic\n- **Risks:** what could go wrong",
+    reply: (prompt) =>
+      prompt.includes("what could go wrong")
+        ? "### Topic\n- **Risks:** vendor may walk [00:42]"
+        : undefined,
+  });
+  const result = await runMeetingDebrief(h.options);
+  assert.ok(result.text.includes("- **Risks:** vendor may walk [00:42]"));
+  assert.equal(result.strippedLabels, 0);
+});
+
+test("the post-processing counters are all returned", async () => {
+  const h = recorderRun({
+    reply: (prompt) =>
+      prompt.includes(SECTION_MARKERS.generic_topics)
+        ? '- **Driver:** Dana said "we shipped it in March, two weeks late" [00:42-01:35].'
+        : undefined,
+  });
+  const result = await runMeetingDebrief(h.options);
+  assert.equal(result.normalisedRanges, 1);
+  assert.equal(result.strippedLabels, 1);
+  assert.equal(result.droppedSentences, 0);
+  assert.equal(result.misattributedQuotes, 0);
+  for (const key of ["restoredRecorderLabels", "unrestoredRecorderLabels"]) {
+    assert.equal(typeof result[key], "number", key);
+  }
+});
+
+test("a recorder line credited to another speaker is counted but the text is not rewritten", async () => {
+  const h = recorderRun({
+    reply: (prompt) =>
+      prompt.includes(SECTION_MARKERS.generic_topics)
+        ? 'Dana asked, "How did the migration land" [00:00].'
+        : undefined,
+  });
+  const result = await runMeetingDebrief(h.options);
+  assert.equal(result.misattributedQuotes, 1);
+  assert.ok(result.text.includes('Dana asked, "How did the migration land" [00:00].'));
+
+  const unrelabelled = harness({
+    reply: (prompt) =>
+      prompt.includes(SECTION_MARKERS.generic_topics)
+        ? 'Dana asked, "How did the migration land" [00:00].'
+        : undefined,
+  });
+  assert.equal((await runMeetingDebrief(unrelabelled.options)).misattributedQuotes, 0);
 });

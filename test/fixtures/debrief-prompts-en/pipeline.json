@@ -8,112 +8,93 @@
     "p_why_now": {
       "prompt": "prompts/mp/probe-app.md",
       "instruction": "Why is this meeting happening now? Read what each person says about their own situation and how things were described to them. Quote any mention of someone leaving, joining, stepping away, a new role, a deadline or a reorg.",
+      "bullets": "1-4",
       "temperature": 0.1,
       "max_tokens": 400
     },
     "p_unasked": {
       "prompt": "prompts/mp/probe-app.md",
       "instruction": "Did the person who recorded this meeting (\"You\") announce, preview or say they were going to ask a question that they then never actually asked? Look for phrases like \"I was going to ask\", \"the next question\", \"just to give you a preview\". Quote the question exactly and confirm whether it was ever asked later. Then: were any questions answered vaguely or dodged?",
+      "bullets": "1-4",
       "temperature": 0.1,
       "max_tokens": 400
     },
     "p_outcomes": {
       "prompt": "prompts/mp/probe-app.md",
       "instruction": "List each story or example someone told about their past work. For each, did they state a concrete business result: adoption, revenue, customer impact, time saved, whether it shipped on time, or whether their call turned out right? Describing the process or the decision is NOT a result. Mark each: business result stated / business result not stated.",
+      "bullets": "1-4",
       "temperature": 0.1,
-      "max_tokens": 400
+      "max_tokens": 400,
+      "when": {
+        "step": "kind",
+        "contains": ["interview", "evaluation"]
+      }
     },
     "p_disagree": {
       "prompt": "prompts/mp/probe-app.md",
       "instruction": "For any disagreement described or happening in the meeting: who argued for what, and how was it settled (evidence, compromise, bringing in a boss)?",
+      "bullets": "1-4",
       "temperature": 0.1,
       "max_tokens": 400
     },
     "p_candor": {
       "prompt": "prompts/mp/probe-app.md",
       "instruction": "What did the person who recorded this meeting (\"You\") say that was candid, sensitive, or that they might want to reconsider sharing with this person? Also: did they say two things that do not fit together? Quote exactly.",
+      "bullets": "1-4",
       "temperature": 0.1,
       "max_tokens": 400
     },
     "p_style": {
       "prompt": "prompts/mp/probe-app.md",
       "instruction": "How did the other person communicate: focused or long and rambling answers? Any hedging, deflecting or careful wording? What do their own questions reveal about their priorities? Quote exactly.",
+      "bullets": "1-4",
       "temperature": 0.1,
       "max_tokens": 400
     },
     "p_commit": {
       "prompt": "prompts/mp/probe-app.md",
-      "instruction": "List every commitment anyone made, including small ones like \"I'll email you my questions\". Who, what, when, their exact words, and how firm it sounded.",
+      "instruction": "List every commitment anyone made: something a speaker said they, or their side, will do after this point. Count plans stated as \"we're going to\", \"that's the plan\", \"let me \u2026\", \"I'll \u2026\", and small ones like \"I'll email you my questions\". Arranging a follow-up (\"we'll set up a call next week\") is a commitment. One bullet per commitment: who (the label on the line; \"we\" means that speaker and their side), what, when if stated, one [mm:ss], and at most 15 exact words. These are not commitments: saying when you are free or available, things already done before or during the meeting, advice or requests to someone else, jokes, and anything the speaker says they will not commit to.",
+      "bullets": "1-12",
       "temperature": 0.1,
-      "max_tokens": 400
+      "max_tokens": 900
     },
     "p_missing": {
       "prompt": "prompts/mp/probe-app.md",
       "instruction": "What important topic should have come up but did not? What could go wrong in the next few weeks because of what was said or not said?",
+      "bullets": "1-4",
       "temperature": 0.1,
       "max_tokens": 400
     },
     "p_overview": {
       "prompt": "prompts/mp/probe-app.md",
       "instruction": "What was this meeting really for and did it achieve it? Who drove it? What is the single most important takeaway for the person who recorded this meeting? What is the most generous and the most cynical reading? Anything notable not covered by the usual questions?",
+      "bullets": "1-4",
       "temperature": 0.1,
       "max_tokens": 400
     },
     "p_verdict": {
       "prompt": "prompts/mp/probe-app.md",
       "instruction": "This was an interview or evaluation. Give the strongest evidence for the person being evaluated, the strongest evidence against, and a one-line lean (for example \"Lean hire\") with what would change it.",
+      "bullets": "1-4",
       "when": {
         "step": "kind",
-        "contains": [
-          "interview",
-          "evaluation"
-        ]
+        "contains": ["interview", "evaluation"]
       },
       "temperature": 0.1,
       "max_tokens": 400
     },
     "analyze": {
       "compose": [
-        [
-          "WHY NOW",
-          "p_why_now"
-        ],
-        [
-          "UNASKED",
-          "p_unasked"
-        ],
-        [
-          "OUTCOMES",
-          "p_outcomes"
-        ],
-        [
-          "DISAGREEMENTS",
-          "p_disagree"
-        ],
-        [
-          "CANDOR",
-          "p_candor"
-        ],
-        [
-          "STYLE",
-          "p_style"
-        ],
-        [
-          "COMMITMENTS",
-          "p_commit"
-        ],
-        [
-          "MISSING & RISKS",
-          "p_missing"
-        ],
-        [
-          "OVERVIEW",
-          "p_overview"
-        ],
-        [
-          "VERDICT",
-          "p_verdict"
-        ]
+        ["WHY NOW", "p_why_now"],
+        ["UNASKED", "p_unasked"],
+        ["OUTCOMES", "p_outcomes"],
+        ["DISAGREEMENTS", "p_disagree"],
+        ["CANDOR", "p_candor"],
+        ["STYLE", "p_style"],
+        ["COMMITMENTS", "p_commit"],
+        ["MISSING & RISKS", "p_missing"],
+        ["OVERVIEW", "p_overview"],
+        ["VERDICT", "p_verdict"]
       ]
     },
     "tldr": {
@@ -145,10 +126,7 @@
       "max_tokens": 700,
       "when": {
         "step": "kind",
-        "contains": [
-          "interview",
-          "evaluation"
-        ]
+        "contains": ["interview", "evaluation"]
       }
     },
     "dynamics": {
@@ -160,10 +138,10 @@
     },
     "commitments": {
       "prompt": "prompts/mp/section-app.md",
-      "instruction": "Checkboxes from COMMITMENTS and the transcript, including small ones like sending questions later. Format: - [ ] **Name:** action \u2014 deadline if stated \u2014 confidence High/Medium/Low with a few words of why. If there were none, write: None made. Saying when you are free, and things already done during the meeting, are not commitments.",
+      "instruction": "Checkboxes from COMMITMENTS and the transcript, one item per commitment, including small ones. Format: - [ ] **Name:** action \u2014 deadline if stated \u2014 confidence High/Medium/Low with a few words of why. If there were none, write: None made. Saying when you are free, and things already done during the meeting, are not commitments.",
       "heading": "## Commitments",
       "temperature": 0.3,
-      "max_tokens": 400
+      "max_tokens": 900
     },
     "gaps": {
       "prompt": "prompts/mp/section-app.md",

@@ -22,6 +22,7 @@ Rules:
 - Never write the analysis labels (such as DRIVER, CANDOR, UNASKED) in your text.
 - Leave out anything that has nothing to report; never write sentences like "there were no unasked questions".
 - A commitment belongs to the person who said they would do it ("I'll send you..." belongs to the speaker).
+- Lines labelled "You" are the reader's own words: write them as "you" (for example "you said ..."), and as **You:** when they own a commitment.
 - Plain, direct language. No filler. No tables, horizontal rules or block quotes.
 - Short paragraphs, three sentences at most. Prefer bullets for more than two parallel points; one idea per bullet.
 - Bold the subject of a bullet where it helps: "- **Hiring:** ...".

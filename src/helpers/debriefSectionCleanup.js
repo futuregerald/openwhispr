@@ -22,21 +22,59 @@ const FILLER_HEAD =
 const FILLER_TAIL =
   /\b(?:announced|never asked|(?:in|from) the analysis notes|not already stated)\b/i;
 const ANALYSIS_NOTES_MENTION = /\b(?:in|from) the analysis notes\b/i;
-const STAMP_PRESENT = /\\?\[\d{1,3}:[0-5]\d(?::[0-5]\d)?\\?\]/;
+const STAMP_PRESENT = /\\?\[\d+:[0-5]\d(?::[0-5]\d)?\\?\]/;
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const LEAK_NAMES = [...INSTRUCTION_LEAK_LABELS]
-  .sort((a, b) => b.length - a.length)
-  .map(escapeRegExp)
-  .join("|");
-
-const LEAK_FORMS = [
-  new RegExp(`\\*\\*(?:${LEAK_NAMES}):?\\*\\*:?[ \\t]*`, "g"),
-  new RegExp(`(?<![A-Za-z])(?:${LEAK_NAMES}):[ \\t]+`, "g"),
-  new RegExp(`[ \\t]*\\((?:${LEAK_NAMES})\\)`, "g"),
-  new RegExp(`(?<![A-Za-z])Per (?:${LEAK_NAMES}),?[ \\t]+`, "g"),
+const EXTRA_LEAK_LABELS = [
+  "CANDID",
+  "UNASKED ITEM",
+  "UNASKED ITEMS",
+  "MISSING OUTCOME",
+  "MISSING OUTCOMES",
+  "UNASKED TOPIC",
+  "UNASKED TOPICS",
 ];
+
+const labelKey = (label) => label.replace(/\s+/g, " ").toLowerCase();
+
+const joinNames = (labels) =>
+  [...labels]
+    .sort((a, b) => b.length - a.length)
+    .map((label) => escapeRegExp(label).replace(/ /g, "\\s+"))
+    .join("|");
+
+const BOLDED_IN_TEMPLATE = /(\*{2,3})([^*\n]+?)\s*:?\1/g;
+
+function templateBoldLabels(templateText) {
+  const bolded = new Set();
+  for (const [, , inner] of String(templateText ?? "").matchAll(BOLDED_IN_TEMPLATE)) {
+    bolded.add(labelKey(inner.trim()));
+  }
+  return bolded;
+}
+
+function buildLeakStrippers(templateText) {
+  const bolded = templateBoldLabels(templateText);
+  const allowed = (labels) => labels.filter((label) => !bolded.has(labelKey(label)));
+  const names = joinNames(allowed([...INSTRUCTION_LEAK_LABELS]));
+  const leadingNames = joinNames(allowed([...INSTRUCTION_LEAK_LABELS, ...EXTRA_LEAK_LABELS]));
+  if (!names || !leadingNames) return { leading: null, forms: [] };
+  return {
+    leading: new RegExp(
+      `^(\\s*(?:(?:[-*+]|\\d+[.)])[ \\t]+)?)(\\*{2,3})(?:${leadingNames})\\s*:?\\2:?[ \\t]*(?=\\S)`,
+      "i"
+    ),
+    forms: [
+      new RegExp(`(\\*{2,3})(?:${names}):?\\1:?[ \\t]*(?=\\S)`, "g"),
+      new RegExp(`(?<![A-Za-z])(?:${names}):[ \\t]+(?=\\S)`, "g"),
+      new RegExp(`[ \\t]*\\((?:${names})\\)`, "g"),
+      new RegExp(`(?<![A-Za-z])Per (?:${names}),?[ \\t]+(?=\\S)`, "g"),
+    ],
+  };
+}
+
+const DEFAULT_LEAK_STRIPPERS = buildLeakStrippers("");
 
 const isBlank = (line) => line.trim() === "";
 const isItemLine = (line) => ITEM_LINE.test(line);
@@ -60,7 +98,7 @@ const checklistItemsOf = (body) =>
     .map(parseChecklistItem)
     .filter(Boolean);
 
-const ESCAPED_STAMP = /\\\[(\d{1,3}:[0-5]\d(?::[0-5]\d)?)\\\]/g;
+const ESCAPED_STAMP = /\\\[(\d+:[0-5]\d(?::[0-5]\d)?)\\\]/g;
 
 const asDashItem = (text) => `- [ ] ${text.replace(ESCAPED_STAMP, "[$1]")}`;
 
@@ -158,23 +196,186 @@ const isFillerSentence = (plain) => {
   return (FILLER_HEAD.test(plain) && FILLER_TAIL.test(plain)) || ANALYSIS_NOTES_MENTION.test(plain);
 };
 
-const stripLeakLabels = (line) => LEAK_FORMS.reduce((text, form) => text.replace(form, ""), line);
+const stripLeakLabels = (line, strippers) =>
+  strippers.forms.reduce(
+    (text, form) => text.replace(form, ""),
+    strippers.leading ? line.replace(strippers.leading, "$1") : line
+  );
 
-function dropForbiddenSentences(body) {
+const EMPTY_LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])(?:\s*\[[ xX]\])?\s*$/;
+const indentOf = (line) => line.length - line.trimStart().length;
+
+function headsChildren(lines, index) {
+  const indent = indentOf(lines[index]);
+  for (let next = index + 1; next < lines.length; next++) {
+    if (isBlank(lines[next])) continue;
+    return indentOf(lines[next]) > indent;
+  }
+  return false;
+}
+
+function dropForbiddenSentences(body, { templateText = "" } = {}) {
+  const strippers = templateText ? buildLeakStrippers(templateText) : DEFAULT_LEAK_STRIPPERS;
   const out = [];
-  let removed = 0;
-  for (const line of String(body ?? "").split("\n")) {
+  let droppedSentences = 0;
+  let strippedLabels = 0;
+  const lines = String(body ?? "").split("\n");
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
     const prefix = BULLET_PREFIX.exec(line)?.[0] ?? "";
     const sentences = line.slice(prefix.length).split(SENTENCE_BREAK);
     const kept = sentences.filter((sentence) => !isFillerSentence(sentence.trim()));
-    removed += sentences.length - kept.length;
+    droppedSentences += sentences.length - kept.length;
     if (kept.length === 0) continue;
     const rebuilt = kept.length === sentences.length ? line : prefix + kept.join(" ");
-    const cleaned = stripLeakLabels(rebuilt);
-    if (cleaned !== rebuilt) removed += 1;
+    let cleaned = stripLeakLabels(rebuilt, strippers);
+    if (cleaned !== rebuilt && EMPTY_LIST_ITEM.test(cleaned)) {
+      if (!headsChildren(lines, index)) {
+        strippedLabels += 1;
+        continue;
+      }
+      cleaned = rebuilt;
+    }
+    if (cleaned !== rebuilt) strippedLabels += 1;
     out.push(cleaned);
   }
-  return { text: removed === 0 ? String(body ?? "") : out.join("\n"), removed };
+  const untouched = droppedSentences === 0 && strippedLabels === 0;
+  return {
+    text: untouched ? String(body ?? "") : out.join("\n"),
+    droppedSentences,
+    strippedLabels,
+  };
+}
+
+const normaliseLine = (line) => line.replace(/\s+/g, " ").trim();
+
+function listItemBlockEnd(lines, start) {
+  const indent = indentOf(lines[start]);
+  let end = start + 1;
+  let cursor = start + 1;
+  while (cursor < lines.length) {
+    if (isBlank(lines[cursor])) {
+      cursor += 1;
+      continue;
+    }
+    if (indentOf(lines[cursor]) <= indent) break;
+    cursor += 1;
+    end = cursor;
+  }
+  return end;
+}
+
+function dropDuplicateListItems(body) {
+  const source = String(body ?? "");
+  const lines = source.split("\n");
+  const seen = new Set();
+  const out = [];
+  let removed = 0;
+  let fence = null;
+  for (let i = 0; i < lines.length; i++) {
+    const fenceMatch = FENCE.exec(lines[i]);
+    if (fenceMatch) {
+      if (!fence) fence = fenceMatch[1];
+      else if (fence === fenceMatch[1]) fence = null;
+    }
+    if (
+      fence ||
+      fenceMatch ||
+      !BULLET_PREFIX.test(lines[i]) ||
+      EMPTY_LIST_ITEM.test(lines[i]) ||
+      BOX_START.test(lines[i].trimStart())
+    ) {
+      out.push(lines[i]);
+      continue;
+    }
+    const end = listItemBlockEnd(lines, i);
+    const block = lines.slice(i, end);
+    const key = block.map(normaliseLine).join("\n");
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(...block);
+      i = end - 1;
+      continue;
+    }
+    removed += 1;
+    i = end - 1;
+    if (isBlank(out[out.length - 1] ?? "x") && isBlank(lines[i + 1] ?? "x")) i += 1;
+  }
+  return { text: removed === 0 ? source : out.join("\n"), removed };
+}
+
+const RECORDER_QUOTE_SPAN = '([«"“])([^"“”»\\n]*)([»"”])';
+const QUOTE_MARK = /["“”«»]/g;
+const WORD_EDGE = "(?<![\\p{L}\\p{N}_])";
+const WORD_END = "(?![\\p{L}\\p{N}_])";
+const THE = "(?:the[ \\t]+)?";
+const LINE_START =
+  /^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(?:\[[ xX]\][ \t]+)?(?:#{1,6}[ \t]+)?(?:\*\*|__)?$/;
+const SENTENCE_START = /[.!?]["”')\]]?[ \t]+$/;
+const BOLD_OPEN = /(?:\*\*|__)$/;
+
+const atSentenceStart = (before) =>
+  LINE_START.test(before) || SENTENCE_START.test(before.replace(BOLD_OPEN, ""));
+
+const withCase = (word, upper) =>
+  word ? (upper ? word[0].toUpperCase() : word[0].toLowerCase()) + word.slice(1) : word;
+
+function restoreRecorderLabel(body, debriefLabel, placeholder) {
+  const label = escapeRegExp(String(debriefLabel ?? ""));
+  const stand = String(placeholder ?? "").trim();
+  const english = stand.toLowerCase() === "you";
+  const pronoun = (upper, possessive) =>
+    english ? withCase(possessive ? "your" : "you", upper) : withCase(stand, upper);
+  let restored = 0;
+  let unrestored = 0;
+  const pattern = new RegExp(
+    [
+      RECORDER_QUOTE_SPAN,
+      `(\\*\\*${label}\\s*:\\*\\*|\\*\\*${label}\\*\\*\\s*:)`,
+      `(${WORD_EDGE}${THE}${label}['’]s${WORD_END})`,
+      `(${WORD_EDGE}${THE}${label}${WORD_END})`,
+    ].join("|"),
+    "giu"
+  );
+  const quotedLead = new RegExp(`^(${label})(\\s*:)`, "iu");
+  const bareLabel = new RegExp(`${WORD_EDGE}${label}${WORD_END}`, "giu");
+
+  const restoreLine = (line) => {
+    if ((line.match(QUOTE_MARK) ?? []).length % 2 === 1) {
+      unrestored += (line.match(bareLabel) ?? []).length;
+      return line;
+    }
+    return line.replace(pattern, (whole, open, inner, close, owner, possessive, bare, offset) => {
+      if (open) {
+        if (!quotedLead.test(inner)) return whole;
+        restored += 1;
+        return (
+          open + inner.replace(quotedLead, (_, __, colon) => `${pronoun(true)}${colon}`) + close
+        );
+      }
+      if (owner) {
+        restored += 1;
+        return `**${english ? "You" : stand}:**`;
+      }
+      const upper = atSentenceStart(line.slice(0, offset));
+      if (possessive) {
+        if (!english) {
+          unrestored += 1;
+          return whole;
+        }
+        restored += 1;
+        return pronoun(upper, true);
+      }
+      restored += 1;
+      return pronoun(upper, false);
+    });
+  };
+
+  const text = String(body ?? "")
+    .split("\n")
+    .map(restoreLine)
+    .join("\n");
+  return { text, restored, unrestored };
 }
 
 function consolidateActionItems(sections) {
@@ -215,5 +416,7 @@ module.exports = {
   hasChecklistItem,
   dedupeChecklist,
   dropForbiddenSentences,
+  dropDuplicateListItems,
+  restoreRecorderLabel,
   consolidateActionItems,
 };

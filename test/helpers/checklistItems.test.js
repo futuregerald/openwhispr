@@ -92,3 +92,8 @@ test("a marked word on only one side blocks a duplicate in either order", () => 
   const unmarked = parseChecklistItem(`- [ ] ${base} soon`);
   assert.equal(isDuplicateItem(plain, unmarked), true);
 });
+
+test("a citation with four-digit minutes is read", () => {
+  const item = parseChecklistItem("- [ ] **You:** send the doc [1012:34]");
+  assert.deepEqual([...item.stamps], ["1012:34"]);
+});

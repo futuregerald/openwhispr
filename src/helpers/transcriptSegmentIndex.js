@@ -41,6 +41,37 @@ function deriveTimestamps(rawTimestamp, originMs) {
   };
 }
 
+function segmentOffsetsSeconds(segments, originMs) {
+  const stamps = segments.map((segment) => Number(segment && segment.timestamp));
+  const epochStamps = stamps.filter((stamp) => Number.isFinite(stamp) && stamp > EPOCH_MS_FLOOR);
+  const hasRelative = stamps.some((stamp) => Number.isFinite(stamp) && stamp <= EPOCH_MS_FLOOR);
+  const anchorMs =
+    originMs != null
+      ? originMs
+      : !hasRelative && epochStamps.length
+        ? Math.min(...epochStamps)
+        : null;
+
+  const offsets = stamps.map((stamp) => {
+    if (!Number.isFinite(stamp)) return 0;
+    const { offsetMs } = deriveTimestamps(stamp, anchorMs);
+    return offsetMs == null ? null : offsetMs / 1000;
+  });
+
+  const lastKnownBefore = [];
+  let last = null;
+  offsets.forEach((offset, index) => {
+    if (offset != null) last = offset;
+    lastKnownBefore[index] = last;
+  });
+  let next = null;
+  for (let index = offsets.length - 1; index >= 0; index -= 1) {
+    if (offsets[index] != null) next = offsets[index];
+    else offsets[index] = lastKnownBefore[index] ?? next ?? 0;
+  }
+  return offsets;
+}
+
 function hasMixedUnits(segments) {
   let sawEpoch = false;
   let sawRelative = false;
@@ -269,5 +300,6 @@ module.exports = {
   startTranscriptSegmentBackfill,
   computeTranscriptHash,
   deriveTimestamps,
+  segmentOffsetsSeconds,
   resolveIndexedSpeakerName,
 };
