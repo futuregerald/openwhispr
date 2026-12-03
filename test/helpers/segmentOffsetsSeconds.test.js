@@ -47,6 +47,14 @@ test("a stray epoch stamp before any relative one takes the next relative stamp"
   assert.deepEqual(segmentOffsetsSeconds([seg(1784144552045), seg(4), seg(8)], null), [4, 4, 8]);
 });
 
-test("a missing or non-numeric stamp is zero", () => {
-  assert.deepEqual(segmentOffsetsSeconds([{}, seg("x"), seg(7)], null), [0, 0, 7]);
+test("a missing or non-numeric stamp carries the previous line's offset", () => {
+  assert.deepEqual(segmentOffsetsSeconds([seg(5), seg("x"), {}, seg(7)], null), [5, 5, 5, 7]);
+});
+
+test("a null stamp does not stop epoch stamps anchoring at the earliest one", () => {
+  const first = 1784143912000;
+  assert.deepEqual(
+    segmentOffsetsSeconds([seg(first), seg(null), seg(first + 5000)], null),
+    [0, 0, 5]
+  );
 });

@@ -740,9 +740,41 @@ test("duplicate list items: prose, near-duplicates and fenced lines are untouche
     "- a [01:00]\n- a [01:01]",
     "- a\n- a.",
     "```\n- a\n- a\n```",
-    "-\n-",
+    "- \n- ",
     "- [ ] a [01:00]\n- [ ] a [01:00]",
   ]) {
     assert.deepEqual(dropDuplicateListItems(body), { text: body, removed: 0 }, body);
   }
+});
+
+test("duplicate list items: the same item under different headings or sub-heads is kept", () => {
+  for (const body of [
+    "### Pricing\n- **Decisions:** None\n### Hiring\n- **Decisions:** None",
+    "**Pricing**\n- None stated.\n\n**Hiring**\n- None stated.",
+    "Pricing:\n- None stated.\nHiring:\n- None stated.",
+  ]) {
+    assert.deepEqual(dropDuplicateListItems(body), { text: body, removed: 0 }, body);
+  }
+});
+
+test("duplicate list items: a repeat inside one list still goes after a blank line", () => {
+  const result = dropDuplicateListItems("### A\n- x\n\n- x\n- y");
+  assert.equal(result.removed, 1);
+  assert.equal(result.text, "### A\n- x\n\n- y");
+});
+
+test("duplicate list items: checkbox items keep their children and are never compared", () => {
+  for (const body of [
+    "- [ ] **Dana:** send deck\n  - due Friday\n- [ ] **Lee:** send budget\n  - due Friday",
+    "- [x] done\n- [x] done",
+    "- [X] done\n- [X] done",
+    "- [ ] a\n  - due Friday\n- [ ] b\n  - due Friday\n- [x] c\n  - note\n- [x] d\n  - note",
+  ]) {
+    assert.deepEqual(dropDuplicateListItems(body), { text: body, removed: 0 }, body);
+  }
+});
+
+test("duplicate list items: a nested item and a top-level item with the same text are both kept", () => {
+  const body = "  - X\n- X";
+  assert.deepEqual(dropDuplicateListItems(body), { text: body, removed: 0 });
 });

@@ -42,9 +42,12 @@ function deriveTimestamps(rawTimestamp, originMs) {
 }
 
 function segmentOffsetsSeconds(segments, originMs) {
-  const stamps = segments.map((segment) => Number(segment && segment.timestamp));
-  const epochStamps = stamps.filter((stamp) => Number.isFinite(stamp) && stamp > EPOCH_MS_FLOOR);
-  const hasRelative = stamps.some((stamp) => Number.isFinite(stamp) && stamp <= EPOCH_MS_FLOOR);
+  const stamps = segments.map((segment) => {
+    const raw = segment && segment.timestamp;
+    return typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+  });
+  const epochStamps = stamps.filter((stamp) => stamp != null && stamp > EPOCH_MS_FLOOR);
+  const hasRelative = stamps.some((stamp) => stamp != null && stamp <= EPOCH_MS_FLOOR);
   const anchorMs =
     originMs != null
       ? originMs
@@ -53,7 +56,7 @@ function segmentOffsetsSeconds(segments, originMs) {
         : null;
 
   const offsets = stamps.map((stamp) => {
-    if (!Number.isFinite(stamp)) return 0;
+    if (stamp == null) return null;
     const { offsetMs } = deriveTimestamps(stamp, anchorMs);
     return offsetMs == null ? null : offsetMs / 1000;
   });

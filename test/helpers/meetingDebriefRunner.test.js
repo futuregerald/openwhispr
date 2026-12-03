@@ -598,7 +598,7 @@ test("an exact repeated list item in a section is written once and counted", asy
   });
   const result = await runMeetingDebrief(h.options);
   assert.equal(result.text.split("Dana did not commit to a date [00:42].").length - 1, 1);
-  assert.equal(result.droppedDuplicateLines, 1);
+  assert.equal(result.droppedDuplicateItems, 1);
 });
 
 test("a section left empty by cleanup is not written as a bare heading", async () => {

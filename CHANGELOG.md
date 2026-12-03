@@ -7,87 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.43.0] - 2026-12-02
+## [1.43.0] - 2026-12-03
 
 ### Changed
 
-- Commitments now lists up to twelve commitments instead of four. The question
-  asked about commitments counts plans such as "we're going to", "that's the
-  plan" and "let me", counts arranging a follow-up, and leaves out saying when
-  you are free, things already done, advice or requests to someone else,
-  jokes, and anything someone said they would not commit to. The Commitments
-  section has room for as many as the question allows.
-- While writing the notes, your own lines are labelled "Recorder" instead of
-  "You", so the label is no longer confused with people saying "you". The
-  finished notes still call you "you" and "You:". If you renamed yourself, the
-  label is left as it was. If another speaker is already called "Recorder",
-  "Note taker" is used instead; the label is left unchanged when both are taken
-  or when the word appears anywhere in the meeting, your saved context or the
-  meeting type's template.
-- For meetings that are not interviews or evaluations, the notes no longer look for stories
-  about past work.
-- A timestamp written as a range inside one bracket, such as [20:20-20:53], or
-  as two brackets joined by a dash, such as [15:50]-[16:24], becomes its first
-  moment when that moment is in the transcript. A one-bracket range is
-  changed only when both ends are in the transcript, and one whose start is
-  not is counted as a bad timestamp and left as written. For two brackets
-  joined by a dash, a bad start with a good end keeps the end, and two bad
-  ends are removed. Questions about timestamps now ask for one per bracket.
-- Working labels such as "Driver:" or "Candid:" in bold at the start of a bullet
-  are removed whatever their case; the bullet's text stays. The pipeline log now
-  counts removed labels and removed sentences separately, and also reports
-  normalised ranges, restored recorder labels and quotes that look credited to
-  the wrong speaker (counted only; the text is not changed).
-- Meeting notes now list each action item once. When the Commitments section
-  has a checklist, an action list under Topics, the TL;DR or Gaps & Risks is
-  removed only for the items Commitments already has; an item Commitments is
-  missing is added to Commitments instead of being lost. Recommendations are
-  never touched. Two items count as the same only when their words match
-  closely and they do not differ in a name, a number or a date; items with
-  different owners are never merged. If Commitments has nothing to list, the
-  action list under Topics stays.
-- The notes are told to refer to each speaker by exactly the label in the
-  transcript and to attribute words only to the label on their line. A name
-  that someone only mentioned is written as "Speaker 3 (introduced themselves
-  as Jay)" instead of being given to a speaker as if it were theirs.
-- For meetings that are not interviews or evaluations, Gaps & Risks is told to leave out
-  greetings, personal life, holidays and scheduling chatter, and to keep only
-  points that could change a decision, a deadline, an owner, money, a customer
-  or a risk. Dynamics & Subtext skips small talk, and Commitments no longer
-  counts "I'm free on Sunday" or something already done during the meeting.
-- When the notes quote someone and the timestamp right after the quote is not
-  where those words were said, that timestamp is moved to the moment they were
-  said, as long as the words appear in exactly one place in the transcript.
-  A bracket listing several times, such as [03:38, 10:36], is split into one
-  bracket per time only when every time is a real moment in the transcript.
-- Sentences that say there were no questions or outcomes in the notes' own
-  filler wording are removed unless they cite a moment. A sentence that
-  mentions "in the analysis notes" is removed. The notes' own working labels
-  (for example UNASKED or DRIVER) are removed where they appear as a bold or
-  colon heading, in brackets, or after "Per", and the rest of the line stays.
-- Shorter notes for calls too long for the full format: a repeated Action Items
-  section is merged into one, and an item is dropped only when it is an exact
-  copy of one already listed; other lines under it stay where they were.
-  Repeated section headings are merged by moving the second copy's lines under
-  the first, dropping only list items that are exactly equal. Empty headings
-  are removed, except ones that carry text such as "Decision: go with vendor
-  A", and the instruction lines the model sometimes copied into its answer (for
-  example "Use checkboxes. Attribute to the responsible person.") are removed.
-  When the model lists action items for a stretch of a long call, "I" is now
-  read as the person speaking that line.
+- Meeting notes point at the right moment more often. When a quote's
+  timestamp is off, it moves to the line where those words were actually said,
+  as long as they were said in only one place. Timestamps written as ranges or
+  lists, such as [20:20-20:53] or [03:38, 10:36], become single moments. On four
+  real calls, timestamps pointing at the wrong line fell from 21 to 5, and
+  ranges and lists fell from 31 to none.
+- Your own words are credited to you more reliably. While writing the notes,
+  the app labels your lines "Recorder" so the model stops confusing your label
+  with people saying "you"; the finished notes still call you "you". On three of
+  the four test calls, lines wrongly credited to someone else fell from 6 to 2.
+  Very long recordings that join several calls together still get some of
+  these wrong.
+- The notes list more commitments: up to twelve instead of four, including
+  plans like "we're going to" or "let me" and arranging a follow-up. Saying
+  when you're free, or something already done, no longer counts. The model
+  still misses many commitments on long calls, and lists some remarks that
+  aren't commitments.
+- Fewer stray working words: labels such as "Driver:" or "Missing outcomes:"
+  that the model sometimes left at the start of a line are removed, and the
+  text after them stays.
+- Gaps & Risks and Dynamics leave out greetings, holidays and scheduling chatter
+  for meetings that are not interviews or evaluations.
+- A name someone only mentioned is written as, for example, "Speaker 3
+  (introduced themselves as Jay)" instead of being given to a speaker.
+- Tidier notes: an action item already in Commitments isn't repeated under
+  Topics (an item only Topics had is moved into Commitments, never lost); a list
+  item repeated word for word in the same list is written once; repeated or
+  empty headings in the shorter notes for very long calls are merged or removed.
 
 ### Fixed
 
-- Notes for some recordings showed timestamps as very long numbers, such as
-  [29735764535:35], in the meeting debrief, and the debrief did not group each
-  person's consecutive lines properly. Those recordings stored some times as
-  clock times instead of seconds from the start; every line is now counted from
-  the start of the recording, the same as in the transcript.
-- Timestamps in the notes for very long or joined recordings are now checked
-  against the transcript even when the minutes run past 999, such as
-  [1012:34]. Before, those timestamps were never checked, so an invented one
-  could stay in the notes. They are also styled like other timestamps in the
-  note.
+- Some recordings showed timestamps as very long numbers, such as
+  [29735764535:35], because they stored clock times instead of seconds from the
+  start. The notes now count from the start of the recording, or from the first
+  line when the start isn't known. The transcript view and exports are
+  unchanged.
+- Timestamps past 999 minutes, which only joined recordings reach, are now
+  checked against the transcript like any other, so an invented one can't stay
+  in the notes.
 
 ## [1.42.2] - 2026-12-02
 

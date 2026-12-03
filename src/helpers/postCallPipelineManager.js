@@ -1114,7 +1114,7 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
           reanchoredCitations: result.reanchoredCitations,
           droppedSentences: result.droppedSentences,
           strippedLabels: result.strippedLabels,
-          droppedDuplicateLines: result.droppedDuplicateLines,
+          droppedDuplicateItems: result.droppedDuplicateItems,
           normalisedRanges: result.normalisedRanges,
           misattributedQuotes: result.misattributedQuotes,
           restoredRecorderLabels: result.restoredRecorderLabels,

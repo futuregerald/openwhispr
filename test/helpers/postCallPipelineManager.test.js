@@ -3451,7 +3451,7 @@ test("the debrief notice carries the post-processing counters", async () => {
     "reanchoredCitations",
     "droppedSentences",
     "strippedLabels",
-    "droppedDuplicateLines",
+    "droppedDuplicateItems",
     "normalisedRanges",
     "misattributedQuotes",
     "restoredRecorderLabels",
@@ -3641,4 +3641,16 @@ test("turn merging and citations work on epoch-millisecond stamps", async () => 
   const { verifyDebriefSection } = require("../../src/helpers/meetingDebriefVerify");
   const checked = verifyDebriefSection("They agreed [01:10].", rendered);
   assert.equal(checked.text, "They agreed [01:10].");
+});
+
+test("an all-epoch note with one null stamp still counts from its earliest line", async () => {
+  const segments = [
+    stampedSegment(0, EPOCH_ORIGIN_MS + 4000),
+    stampedSegment(1, null),
+    stampedSegment(2, EPOCH_ORIGIN_MS + 35000),
+    stampedSegment(3, EPOCH_ORIGIN_MS + 66000),
+  ];
+  const { seconds, rendered } = await renderedFor({ transcript_origin_ms: null }, segments);
+  assert.deepEqual(seconds, [0, 0, 31, 62]);
+  assert.doesNotMatch(rendered, /\[\d{4,}:/);
 });

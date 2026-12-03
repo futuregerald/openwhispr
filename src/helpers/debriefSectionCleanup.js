@@ -265,10 +265,12 @@ function listItemBlockEnd(lines, start) {
   return end;
 }
 
+const DONE_BOX_START = /^[-*+]?\s*\\?\[[xX]\\?\]/;
+
 function dropDuplicateListItems(body) {
   const source = String(body ?? "");
   const lines = source.split("\n");
-  const seen = new Set();
+  let seen = new Set();
   const out = [];
   let removed = 0;
   let fence = null;
@@ -278,19 +280,28 @@ function dropDuplicateListItems(body) {
       if (!fence) fence = fenceMatch[1];
       else if (fence === fenceMatch[1]) fence = null;
     }
-    if (
-      fence ||
-      fenceMatch ||
-      !BULLET_PREFIX.test(lines[i]) ||
-      EMPTY_LIST_ITEM.test(lines[i]) ||
-      BOX_START.test(lines[i].trimStart())
-    ) {
+    if (fence || fenceMatch) {
+      out.push(lines[i]);
+      continue;
+    }
+    if (!BULLET_PREFIX.test(lines[i])) {
+      if (!isBlank(lines[i])) seen = new Set();
+      out.push(lines[i]);
+      continue;
+    }
+    if (EMPTY_LIST_ITEM.test(lines[i])) {
       out.push(lines[i]);
       continue;
     }
     const end = listItemBlockEnd(lines, i);
     const block = lines.slice(i, end);
-    const key = block.map(normaliseLine).join("\n");
+    const trimmed = lines[i].trimStart();
+    if (BOX_START.test(trimmed) || DONE_BOX_START.test(trimmed)) {
+      out.push(...block);
+      i = end - 1;
+      continue;
+    }
+    const key = `${indentOf(lines[i])}|${block.map(normaliseLine).join("\n")}`;
     if (!seen.has(key)) {
       seen.add(key);
       out.push(...block);

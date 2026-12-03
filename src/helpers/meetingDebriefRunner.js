@@ -150,7 +150,7 @@ async function runMeetingDebrief({
   let reanchoredCitations = 0;
   let droppedSentences = 0;
   let strippedLabels = 0;
-  let droppedDuplicateLines = 0;
+  let droppedDuplicateItems = 0;
   let normalisedRanges = 0;
   let misattributedQuotes = 0;
   let restoredRecorderLabels = 0;
@@ -188,7 +188,7 @@ async function runMeetingDebrief({
       restoredRecorderLabels += restored.restored;
       unrestoredRecorderLabels += restored.unrestored;
       const deduped = dropDuplicateListItems(restored.text.trim());
-      droppedDuplicateLines += deduped.removed;
+      droppedDuplicateItems += deduped.removed;
       const body = deduped.text.trim();
       if (body && body.toUpperCase() !== EMPTY_SECTION_BODY) {
         written.push({ name: section.name, heading: section.heading, body });
@@ -226,7 +226,7 @@ async function runMeetingDebrief({
     reanchoredCitations,
     droppedSentences,
     strippedLabels,
-    droppedDuplicateLines,
+    droppedDuplicateItems,
     normalisedRanges,
     misattributedQuotes,
     restoredRecorderLabels,
