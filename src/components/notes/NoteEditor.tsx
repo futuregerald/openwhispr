@@ -571,16 +571,8 @@ export default function NoteEditor({
         return next;
       });
       await persistDisplaySegments(nextSegments, !!overlaySegments || !isRecording);
-      await window.electronAPI?.scheduleNotesRegeneration?.(note.id);
     },
-    [
-      overlaySegments,
-      displaySegments,
-      isRecording,
-      note.id,
-      persistDisplaySegments,
-      speakerMappings,
-    ]
+    [overlaySegments, displaySegments, isRecording, persistDisplaySegments, speakerMappings]
   );
 
   const handleMapSpeaker = useCallback(

@@ -2,6 +2,8 @@ const crypto = require("crypto");
 const debugLogger = require("./debugLogger");
 const { parseTranscriptSegments } = require("./transcriptSpeakerState.js");
 const { EPOCH_MS_FLOOR } = require("./repairNoteSegments.js");
+const { resolveSpeakerLabel } = require("./speakerLabel.js");
+const { i18nMain } = require("./i18nMain");
 
 function readSpeakerMappings(db, noteId) {
   const rows = db
@@ -15,11 +17,12 @@ function readSpeakerMappings(db, noteId) {
 }
 
 function resolveIndexedSpeakerName(segment, speakerNamesById) {
-  if (segment.speakerName && !segment.speakerIsPlaceholder) return segment.speakerName;
-  if (segment.speaker && speakerNamesById[segment.speaker]) {
-    return speakerNamesById[segment.speaker];
-  }
-  return null;
+  const { label, kind } = resolveSpeakerLabel(
+    segment,
+    speakerNamesById,
+    i18nMain.t("transcript.speaker.you")
+  );
+  return kind === "name" ? label : null;
 }
 
 function deriveTimestamps(rawTimestamp, originMs) {

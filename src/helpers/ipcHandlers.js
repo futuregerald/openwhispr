@@ -4,6 +4,11 @@ const fs = require("fs");
 const os = require("os");
 const crypto = require("crypto");
 const debugLogger = require("./debugLogger");
+const { digestGeneratedNotes, withEnhancedDigest } = require("./generatedNotesDigest");
+const NoteSpeakerNameSync = require("./noteSpeakerNameSync");
+
+const STARTUP_NAME_SYNC_DELAY_MS = 15000;
+const NOTE_ROW_CHANNELS = new Set(["note-updated", "note-added"]);
 const { JOB_KINDS } = require("./jobDispatch");
 const { isPipelineStep, isSliceOfSharedRecording } = require("./postCallPipelineManager");
 const {
@@ -1025,14 +1030,16 @@ class IPCHandlers {
           return { success: true, noteId, preserved: true, reason: result.reason };
         }
 
-        this.databaseManager.updateNote(noteId, {
-          transcript: result.transcript,
+        this.databaseManager.writeRetranscribedTranscript(noteId, result.transcript, {
           retranscribe_outcome: null,
         });
 
         const win = BrowserWindow.fromWebContents(event.sender);
         if (win && !win.isDestroyed()) {
-          win.webContents.send("note-updated", this.databaseManager.getNote(noteId));
+          win.webContents.send(
+            "note-updated",
+            withEnhancedDigest(this.databaseManager.getNote(noteId))
+          );
         }
 
         return { success: true, noteId };
@@ -1202,19 +1209,50 @@ class IPCHandlers {
     );
 
     ipcMain.handle("db-get-note", async (event, id) => {
-      return this.databaseManager.getNote(id);
+      return withEnhancedDigest(this.databaseManager.getNote(id));
     });
 
     ipcMain.handle("db-get-notes", async (event, noteType, limit, folderId) => {
-      return this.databaseManager.getNotes(noteType, limit, folderId);
+      return this.databaseManager.getNotes(noteType, limit, folderId).map(withEnhancedDigest);
     });
 
-    ipcMain.handle("db-update-note", async (event, id, updates) => {
+    ipcMain.handle("db-update-note", async (event, id, rawUpdates) => {
+      const {
+        enhanced_base_digest: baseDigest,
+        title_generated: titleGenerated,
+        ...updates
+      } = rawUpdates || {};
+      if (titleGenerated === true && typeof updates.title === "string") {
+        const retitled = this.noteSpeakerNameSync?.rebaseIncoming(id, updates.title, baseDigest, {
+          plain: true,
+        });
+        if (retitled) updates.title = retitled.content;
+      }
+      if (typeof updates.enhanced_content === "string") {
+        const rebased = this.noteSpeakerNameSync?.rebaseIncoming(
+          id,
+          updates.enhanced_content,
+          baseDigest
+        );
+        if (rebased) updates.enhanced_content = rebased.content;
+        if (!rebased?.rebased) this.noteSpeakerNameSync?.forgetBases(id);
+      }
       const result = this._updateNoteAndNotify(id, updates);
+      if (result?.success && titleGenerated === true && typeof updates.title === "string") {
+        try {
+          this.databaseManager.setTitleGeneratedHash(id, digestGeneratedNotes(updates.title));
+        } catch (error) {
+          debugLogger.warn(
+            "Could not stamp a generated title",
+            { noteId: id, error: error.message },
+            "notes"
+          );
+        }
+      }
       if (result?.success && result?.note && updates.participants) {
         this._tryAutoLabelOneOnOne(id);
       }
-      return result;
+      return result?.note ? { ...result, note: withEnhancedDigest(result.note) } : result;
     });
 
     ipcMain.handle("db-delete-note", async (event, id) => {
@@ -4018,16 +4056,28 @@ class IPCHandlers {
         ),
     });
 
-    const { digestGeneratedNotes } = require("./generatedNotesDigest");
     const { NotesRegenerationScheduler } = require("./notesRegenerationScheduler");
     this.notesRegenerationScheduler = new NotesRegenerationScheduler({
       db: this.databaseManager,
       backgroundJobQueue: this.backgroundJobQueue,
       hashOf: digestGeneratedNotes,
-      isEnabled: () => process.env.AUTO_REGENERATE_NOTES !== "false",
       jobStore: this._jobStore,
     });
     this.postCallPipelineManager.setNotesRegenerationScheduler(this.notesRegenerationScheduler);
+
+    this.noteSpeakerNameSync = new NoteSpeakerNameSync({
+      databaseManager: this.databaseManager,
+      notifyNoteChanged: (note) => this._notifyNoteChanged(note),
+      youLabel: () => require("./i18nMain").i18nMain.t("transcript.speaker.you"),
+    });
+    this.postCallPipelineManager.setNoteSpeakerNameSync(this.noteSpeakerNameSync);
+    this.databaseManager.onSpeakerLabelsChanged?.((noteId) =>
+      this.noteSpeakerNameSync.request(noteId)
+    );
+    setTimeout(
+      () => this.noteSpeakerNameSync.runStartupPass(),
+      STARTUP_NAME_SYNC_DELAY_MS
+    ).unref?.();
 
     this.backgroundJobQueue.usePersistence(this._jobStore, {
       postCallPipelineManager: this.postCallPipelineManager,
@@ -7682,11 +7732,6 @@ class IPCHandlers {
       return { success: true, queued: widened === true };
     });
 
-    ipcMain.handle("schedule-notes-regeneration", async (_event, noteId) => {
-      this.notesRegenerationScheduler?.schedule(noteId);
-      return { success: true };
-    });
-
     // ── Meeting types CRUD ───────────────────────────────────────────────
 
     ipcMain.handle("get-meeting-types", async () => this.databaseManager.getMeetingTypes());
@@ -7714,15 +7759,6 @@ class IPCHandlers {
 
     ipcMain.handle("set-auto-post-call-pipeline", async (_event, enabled) => {
       this._autoPostCallPipelineDisabled = !enabled;
-      return { success: true };
-    });
-
-    ipcMain.handle("set-auto-regenerate-notes", async (_event, enabled) => {
-      if (enabled) {
-        this._syncStartupEnv({}, ["AUTO_REGENERATE_NOTES"]);
-      } else {
-        this._syncStartupEnv({ AUTO_REGENERATE_NOTES: "false" });
-      }
       return { success: true };
     });
 
@@ -8236,7 +8272,6 @@ class IPCHandlers {
       origin: "manual",
     });
     liveSpeakerIdentifier.mapSpeaker(speakerId, resolvedProfileId, displayName, noteId);
-    this.notesRegenerationScheduler?.schedule(noteId);
     return { success: true, profileId: resolvedProfileId };
   }
 
@@ -9083,10 +9118,11 @@ class IPCHandlers {
   }
 
   broadcastToWindows(channel, payload) {
+    const body = NOTE_ROW_CHANNELS.has(channel) ? withEnhancedDigest(payload) : payload;
     const windows = BrowserWindow.getAllWindows();
     windows.forEach((win) => {
       if (!win.isDestroyed()) {
-        win.webContents.send(channel, payload);
+        win.webContents.send(channel, body);
       }
     });
   }

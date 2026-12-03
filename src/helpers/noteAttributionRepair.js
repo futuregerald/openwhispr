@@ -126,6 +126,8 @@ function repairNoteAttribution({ noteId, databaseManager, broadcast, userDataDir
   );
   if (!written?.success) return { ...NOTHING_DONE, backupPath };
 
+  databaseManager.reanchorSpeakerNames?.(noteId, note.transcript, JSON.stringify(result.segments));
+
   appendRepairSummary(
     userDataDir,
     {

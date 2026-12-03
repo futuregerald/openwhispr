@@ -403,7 +403,17 @@ class CliBridge {
       ),
       param("PATCH", "/v1/notes/", "", "id", ({ params, body }) => {
         const id = requireId(params, "note");
-        const result = db.updateNote(id, body || {});
+        const { enhanced_base_digest: baseDigest, ...updates } = body || {};
+        if (typeof updates.enhanced_content === "string") {
+          const rebased = ipc.noteSpeakerNameSync?.rebaseIncoming(
+            id,
+            updates.enhanced_content,
+            typeof baseDigest === "string" ? baseDigest : undefined
+          );
+          if (rebased) updates.enhanced_content = rebased.content;
+          if (!rebased?.rebased) ipc.noteSpeakerNameSync?.forgetBases(id);
+        }
+        const result = db.updateNote(id, updates);
         const note = unwrapMutationResult(result, "note");
         setImmediate(() => ipc.broadcastToWindows("note-updated", note));
         ipc._asyncVectorUpsert(note);
@@ -644,7 +654,6 @@ class CliBridge {
           }
           const result = db.renameSpeakerProfileEverywhere(profileId, displayName);
           const renamedNoteIds = result.noteIds || [];
-          for (const id of renamedNoteIds) ipc.notesRegenerationScheduler?.schedule(id);
           announceAll(renamedNoteIds);
           return {
             data: {
@@ -662,7 +671,6 @@ class CliBridge {
         // carry the new name. Without this an in-progress recording would keep
         // re-applying the old one.
         ipc.mapLiveSpeaker?.(speakerId, mapping?.profile_id ?? null, displayName, noteId);
-        ipc.notesRegenerationScheduler?.schedule(noteId);
         setImmediate(() => announce(noteId));
         return {
           data: {

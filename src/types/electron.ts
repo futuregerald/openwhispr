@@ -77,6 +77,7 @@ export interface NoteItem {
   title: string;
   content: string;
   enhanced_content: string | null;
+  enhanced_digest?: string;
   enhancement_prompt: string | null;
   enhanced_at_content_hash: string | null;
   note_type: "personal" | "meeting" | "upload";
@@ -520,7 +521,6 @@ declare global {
         noteId: number,
         meetingTypeId?: number | null
       ) => Promise<{ success: boolean; queued?: boolean }>;
-      scheduleNotesRegeneration?: (noteId: number) => Promise<{ success: boolean }>;
       checkWhisperModelDownloaded?: (model: string) => Promise<{ downloaded: boolean }>;
       retryTranscription: (
         id: number,
@@ -601,6 +601,8 @@ declare global {
           title?: string;
           content?: string;
           enhanced_content?: string | null;
+          enhanced_base_digest?: string;
+          title_generated?: boolean;
           enhancement_prompt?: string | null;
           enhanced_at_content_hash?: string | null;
           folder_id?: number | null;
@@ -1688,7 +1690,6 @@ declare global {
         enabled: boolean
       ) => Promise<{ success: boolean; error?: string }>;
       setAutoPostCallPipeline?: (enabled: boolean) => Promise<{ success: boolean; error?: string }>;
-      setAutoRegenerateNotes?: (enabled: boolean) => Promise<{ success: boolean; error?: string }>;
       syncNoteFormattingConfig?: (config: {
         provider: string;
         model: string;

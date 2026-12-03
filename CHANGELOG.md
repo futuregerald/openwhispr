@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.44.0] - 2026-12-03
+
+### Changed
+
+- When you rename a speaker, merge two speakers, or a voice is recognised, the
+  meeting's notes switch to the new name, including notes you have edited
+  yourself. Only the old name itself is replaced: the rest of your notes are
+  left exactly as they are, and the AI is no longer run again to do it.
+- A meeting title the AI wrote follows the rename too. A title you typed
+  yourself is never changed, and neither is a title written before this
+  version until the AI writes one again.
+- Names inside quotation marks, code and links in your notes are left alone.
+  "Speaker 2" and the like are still replaced inside quotation marks, because
+  nobody says them out loud.
+- A speaker's name is now the same in exports and in what other apps read from
+  your notes as it is in the transcript, after you merge two voice profiles.
+- Notes do not follow a rename away from a name that is also a common word,
+  such as "Will", "May" or "Mark", because that would also change sentences
+  that merely use the word. The same goes for a name that starts or ends with
+  Chinese or Japanese characters, which can't be told apart from a longer
+  name. Use **Regenerate notes** for those.
+
+### Removed
+
+- The setting "Auto-regenerate notes after renaming speakers". Renames now
+  update notes without regenerating them, so the setting no longer did
+  anything. If the transcript's words (not just a name) change while notes are
+  being written, notes you have not edited are still regenerated.
+
+Notes written before this version follow renames you make from now on. A name
+that was already out of date before you updated stays as it is; **Regenerate
+notes** writes those notes again.
+
 ## [1.43.0] - 2026-12-03
 
 ### Changed

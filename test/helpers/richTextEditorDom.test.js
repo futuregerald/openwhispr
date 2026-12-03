@@ -182,3 +182,42 @@ test("after an external reload, edit then undo restores the reloaded string exac
   assert.equal(h.onChange[h.onChange.length - 1], reloaded);
   await h.unmount();
 });
+
+test("undo after an external update does not resurrect the pre-update text", async () => {
+  const h = await mount(LIST_DOC);
+  const editor = h.editorRef.current;
+  await act(async () => {
+    editor.commands.focus("end");
+    editor.commands.insertContent(" more");
+  });
+  const updated = "## Renamed\n\n* x\n* y";
+  await h.render(updated);
+  const emittedBefore = h.onChange.length;
+  await act(async () => {
+    editor.commands.undo();
+  });
+  const emittedAfter = h.onChange.slice(emittedBefore);
+  for (const v of emittedAfter) {
+    assert.doesNotMatch(v, /first|second|more/);
+  }
+  assert.equal(editor.storage.markdown.getMarkdown().includes("first"), false);
+  assert.match(editor.storage.markdown.getMarkdown(), /Renamed/);
+  await h.unmount();
+});
+
+test("a user edit after an external update undoes back to the updated text", async () => {
+  const h = await mount(LIST_DOC);
+  const updated = "## Renamed\n\n* x\n* y";
+  await h.render(updated);
+  const editor = h.editorRef.current;
+  await act(async () => {
+    editor.commands.focus("end");
+    editor.commands.insertContent(" more");
+  });
+  await act(async () => {
+    editor.commands.undo();
+  });
+  assert.equal(h.onChange[h.onChange.length - 1], updated);
+  assert.doesNotMatch(editor.storage.markdown.getMarkdown(), /first/);
+  await h.unmount();
+});

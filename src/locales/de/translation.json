@@ -28,9 +28,7 @@
     },
     "pipeline": {
       "autoProcess": "Meetings automatisch verarbeiten",
-      "autoProcessDescription": "Nach jedem Meeting automatisch neu transkribieren, Titel generieren und Notizen erstellen",
-      "autoRegenerateNotes": "Notizen nach dem Umbenennen von Sprechern automatisch neu erstellen",
-      "autoRegenerateNotesDescription": "Erstellt die Notizen eines Meetings 60 Sekunden nach der letzten Sprecherumbenennung neu. Ersetzt werden nur von OpenWhispr erzeugte Notizen – von Hand bearbeitete bleiben unverändert."
+      "autoProcessDescription": "Nach jedem Meeting automatisch neu transkribieren, Titel generieren und Notizen erstellen"
     },
     "meetingDetection": {
       "title": "Besprechungserkennung",
