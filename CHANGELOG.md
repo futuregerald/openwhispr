@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.42.2] - 2026-12-02
+
+### Fixed
+
+- Opening a meeting no longer copies its notes into the meeting you had open
+  before it. Since 1.35.0, moving from one meeting to another could replace the
+  first meeting's notes with the second's. If a meeting's notes describe a
+  different call, open that meeting and click **Regenerate notes** to write
+  them again from its own transcript. Do this after updating, so the fixed
+  version keeps them. Notes you had edited by hand in an affected meeting
+  can't be brought back this way.
+- Opening a note no longer saves it. Just viewing a note used to rewrite it in
+  a slightly different format, which made the app think you had edited it and
+  stop updating those notes automatically after you renamed a speaker. Notes
+  that were already rewritten this way stay as they are; **Regenerate notes**
+  still updates them.
+
 ## [1.42.1] - 2026-12-02
 
 ### Fixed

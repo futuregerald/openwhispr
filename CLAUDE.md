@@ -644,7 +644,8 @@ touches shipping behaviour follows this too.
    symptom, the verified root cause (with `file:line` and quoted code), the
    proposed fix and why that approach over alternatives, the test plan, and an
    explicit **Open questions** section naming what is still unverified.
-2. **Review it with a `fable` sub-agent** before implementing. Instruct the
+2. **Review it with an Opus sub-agent at high effort** (`model: "opus"`,
+   `effort: "high"`) before implementing. Use the same for code reviews. Instruct the
    reviewer to be adversarial, to verify every claim against the real code
    rather than trusting the plan, and to report CRITICAL / IMPORTANT / MINOR
    with `file:line`. Ask it directly about the parts you are least sure of.

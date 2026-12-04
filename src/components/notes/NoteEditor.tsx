@@ -87,15 +87,15 @@ function formatShortDate(dateStr: string): string {
 export interface Enhancement {
   content: string;
   isStale: boolean;
-  onChange: (content: string) => void;
+  onChange: (noteId: number, content: string) => void;
 }
 
 type MeetingViewMode = "raw" | "transcript" | "enhanced";
 
 interface NoteEditorProps {
   note: NoteItem;
-  onTitleChange: (title: string) => void;
-  onContentChange: (content: string) => void;
+  onTitleChange: (noteId: number, title: string) => void;
+  onContentChange: (noteId: number, content: string) => void;
   isSaving: boolean;
   isRecording: boolean;
   isProcessing: boolean;
@@ -714,10 +714,10 @@ export default function NoteEditor({
   const handleTitleInput = useCallback(() => {
     if (titleRef.current) {
       const text = titleRef.current.textContent || "";
-      onTitleChange(text);
+      onTitleChange(note.id, text);
     }
     markViewChosen();
-  }, [onTitleChange, markViewChosen]);
+  }, [onTitleChange, markViewChosen, note.id]);
 
   const handleTitleKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key === "Enter") {
@@ -764,16 +764,16 @@ export default function NoteEditor({
 
   const handleContentChange = useCallback(
     (newValue: string) => {
-      onContentChange(newValue);
+      onContentChange(note.id, newValue);
     },
-    [onContentChange]
+    [onContentChange, note.id]
   );
 
   const handleEnhancedChange = useCallback(
     (value: string) => {
-      enhancement?.onChange(value);
+      enhancement?.onChange(note.id, value);
     },
-    [enhancement]
+    [enhancement, note.id]
   );
 
   const handleAskSubmit = useCallback(
