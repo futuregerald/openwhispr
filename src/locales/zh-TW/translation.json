@@ -83,10 +83,6 @@
     "agentChatTitle": "智能助手聊天"
   },
   "dialog": {
-    "openLink": {
-      "title": "無法開啟連結",
-      "message": "無法在瀏覽器中開啟連結：\n{{url}}\n\n錯誤：{{error}}"
-    },
     "loadFailure": {
       "title": "OpenWhispr 載入失敗",
       "message": "OpenWhispr 無法載入介面。",
@@ -2398,6 +2394,11 @@
     "tools": {
       "search_notesStatus": "正在搜尋筆記...",
       "web_searchStatus": "正在搜尋網頁...",
+      "webSearchConfirmPrompt": "要在網路上搜尋「{{query}}」嗎？",
+      "webSearchAllow": "允許",
+      "webSearchDeny": "拒絕",
+      "webSearchDeclined": "已拒絕網路搜尋",
+      "webSearchStopped": "網頁搜尋已停止",
       "copy_to_clipboardStatus": "正在複製到剪貼簿...",
       "get_calendar_eventsStatus": "正在查看行事曆...",
       "get_noteStatus": "正在讀取筆記...",

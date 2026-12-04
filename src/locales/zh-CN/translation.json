@@ -83,10 +83,6 @@
     "agentChatTitle": "智能助手聊天"
   },
   "dialog": {
-    "openLink": {
-      "title": "无法打开链接",
-      "message": "无法在浏览器中打开该链接：\n{{url}}\n\n错误：{{error}}"
-    },
     "loadFailure": {
       "title": "OpenWhispr 加载失败",
       "message": "OpenWhispr 无法加载其界面。",
@@ -2398,6 +2394,11 @@
     "tools": {
       "search_notesStatus": "正在搜索笔记...",
       "web_searchStatus": "正在搜索网页...",
+      "webSearchConfirmPrompt": "要在网上搜索“{{query}}”吗？",
+      "webSearchAllow": "允许",
+      "webSearchDeny": "拒绝",
+      "webSearchDeclined": "已拒绝网络搜索",
+      "webSearchStopped": "网页搜索已停止",
       "copy_to_clipboardStatus": "正在复制到剪贴板...",
       "get_calendar_eventsStatus": "正在查看日历...",
       "get_noteStatus": "正在读取笔记...",

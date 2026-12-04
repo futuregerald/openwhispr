@@ -83,10 +83,6 @@
     "agentChatTitle": "エージェントチャット"
   },
   "dialog": {
-    "openLink": {
-      "title": "リンクを開けません",
-      "message": "ブラウザでリンクを開けませんでした:\n{{url}}\n\nエラー: {{error}}"
-    },
     "loadFailure": {
       "title": "OpenWhispr の読み込みに失敗しました",
       "message": "OpenWhispr の UI を読み込めませんでした。",
@@ -2398,6 +2394,11 @@
     "tools": {
       "search_notesStatus": "ノートを検索中...",
       "web_searchStatus": "ウェブを検索中...",
+      "webSearchConfirmPrompt": "「{{query}}」をウェブで検索しますか？",
+      "webSearchAllow": "許可",
+      "webSearchDeny": "拒否",
+      "webSearchDeclined": "ウェブ検索を拒否しました",
+      "webSearchStopped": "ウェブ検索を停止しました",
       "copy_to_clipboardStatus": "クリップボードにコピー中...",
       "get_calendar_eventsStatus": "カレンダーを確認中...",
       "get_noteStatus": "ノートを読み込み中...",

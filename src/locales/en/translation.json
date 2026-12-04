@@ -83,10 +83,6 @@
     "agentChatTitle": "Agent Chat"
   },
   "dialog": {
-    "openLink": {
-      "title": "Unable to Open Link",
-      "message": "Failed to open the link in your browser:\n{{url}}\n\nError: {{error}}"
-    },
     "loadFailure": {
       "title": "OpenWhispr failed to load",
       "message": "OpenWhispr could not load its UI.",
@@ -2436,6 +2432,11 @@
     "tools": {
       "search_notesStatus": "Searching notes...",
       "web_searchStatus": "Searching the web...",
+      "webSearchConfirmPrompt": "Search the web for \"{{query}}\"?",
+      "webSearchAllow": "Allow",
+      "webSearchDeny": "Deny",
+      "webSearchDeclined": "Web search declined",
+      "webSearchStopped": "Web search stopped",
       "copy_to_clipboardStatus": "Copying to clipboard...",
       "get_calendar_eventsStatus": "Checking calendar...",
       "get_noteStatus": "Reading note...",
