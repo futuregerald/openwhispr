@@ -39,7 +39,7 @@ test("a mic segment the user already labelled is left exactly as it was", () => 
   const locked = {
     text: "w0000",
     source: "mic",
-    timestamp: 1788877057845,
+    timestamp: 1767225600000,
     speaker: "speaker_3",
     speakerName: "Rowan",
     speakerStatus: "locked",
@@ -61,7 +61,7 @@ test("a mic segment locked without a cluster id still keeps the user's label", (
   const locked = {
     text: "w0000",
     source: "mic",
-    timestamp: 1788877057845,
+    timestamp: 1767225600000,
     speakerName: "Rowan",
     speakerStatus: "locked",
     speakerLocked: true,
@@ -149,7 +149,7 @@ test("a stamp that is missing or not a number survives untouched", () => {
   const result = repairSegments([
     { text: "w0000", source: "mic", timestamp: null },
     { text: "w0001", source: "system" },
-    { text: "w0002", source: "mic", timestamp: 1788877057845 },
+    { text: "w0002", source: "mic", timestamp: 1767225600000 },
   ]);
 
   assert.equal(result.segments[0].timestamp, null);

@@ -44,14 +44,14 @@ test("user context defaults to empty strings for both keys", () => {
 
 test("setUserContext patches one key and leaves the other alone", () => {
   const manager = managerWithContextTable();
-  manager.setUserContext({ general: "Team: Molly (PM), Mauricio (SWE)" });
+  manager.setUserContext({ general: "Team: Alex (PM), Sam (engineer)" });
   assert.deepEqual(manager.getUserContext(), {
-    general: "Team: Molly (PM), Mauricio (SWE)",
+    general: "Team: Alex (PM), Sam (engineer)",
     dictation: "",
   });
-  manager.setUserContext({ dictation: "Mauricio Reis, not Maurizio Race" });
-  assert.equal(manager.getUserContext().general, "Team: Molly (PM), Mauricio (SWE)");
-  assert.equal(manager.getUserContext().dictation, "Mauricio Reis, not Maurizio Race");
+  manager.setUserContext({ dictation: "Sam Rivera, not Sam Rivers" });
+  assert.equal(manager.getUserContext().general, "Team: Alex (PM), Sam (engineer)");
+  assert.equal(manager.getUserContext().dictation, "Sam Rivera, not Sam Rivers");
 });
 
 // Asserts the whole patch is rejected, which pins validation ahead of the

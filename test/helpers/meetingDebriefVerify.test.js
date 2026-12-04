@@ -153,8 +153,8 @@ test("a short quoted term is not treated as a claim of verbatim speech", () => {
 });
 
 test("a quotation taken from the user's own context verifies", () => {
-  const body = 'Dana leads the "Delivery Domain platform team" here.';
-  const r = verifyDebriefSection(body, TRANSCRIPT, "Delivery Domain platform team owns delivery");
+  const body = 'Dana leads the "Atlas platform team" here.';
+  const r = verifyDebriefSection(body, TRANSCRIPT, "Atlas platform team owns delivery");
   assert.equal(r.text, body);
   assert.equal(r.unverifiedQuotes, 0);
 });

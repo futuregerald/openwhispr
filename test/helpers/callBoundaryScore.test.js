@@ -11,16 +11,16 @@ const segment = (speakerName, text, timestamp) => ({
   timestamp,
 });
 
-// Note 95's real measured text either side of its 105.4s gap at seq 1695.
+// Synthetic text either side of its 105.4s gap at seq 1695.
 const NOTE_95_BEFORE = [
-  segment("Jorge", "I have to drop out, I'm going to have lunch", 8300),
-  segment("Regina", "Thank you. Good one.", 8340),
+  segment("Dmitri", "I have to run, I'm going to get coffee", 8300),
+  segment("Priya", "Thanks. See you later.", 8340),
 ];
 
 const NOTE_95_AFTER = [
-  segment("Fabian", "You already three minutes late.", 8446),
-  segment("Fabian", "that's perfectly fine. That's on time.", 8452),
-  segment("Molly", "Fill me in what's happening with life.", 8460),
+  segment("Tomas", "You're late by three minutes.", 8446),
+  segment("Tomas", "no worries. We are on time.", 8452),
+  segment("Nora", "Catch me up on the project status.", 8460),
 ];
 
 test("note 95's real 105s boundary splits, scoring every language signal", async () => {
@@ -55,12 +55,12 @@ test("a 200s silence with the same speakers and no cues is not a boundary", asyn
 
   const result = scoreCallBoundary({
     before: [
-      segment("Jorge", "so the migration runs nightly", 100),
-      segment("Regina", "and we watch the queue depth", 140),
+      segment("Dmitri", "so the migration runs nightly", 100),
+      segment("Priya", "and we watch the queue depth", 140),
     ],
     after: [
-      segment("Jorge", "the queue depth was flat all week", 345),
-      segment("Regina", "we should still alert on it", 380),
+      segment("Dmitri", "the queue depth was flat all week", 345),
+      segment("Priya", "we should still alert on it", 380),
     ],
     gapSeconds: 200,
   });
@@ -74,8 +74,8 @@ test("a farewell cue alone does not split", async () => {
   const { scoreCallBoundary } = await load();
 
   const result = scoreCallBoundary({
-    before: [segment("Jorge", "ok I have to run", 100), segment("Regina", "sure", 110)],
-    after: [segment("Jorge", "back to the queue depth then", 150), segment("Regina", "right", 160)],
+    before: [segment("Dmitri", "ok I have to run", 100), segment("Priya", "sure", 110)],
+    after: [segment("Dmitri", "back to the queue depth then", 150), segment("Priya", "right", 160)],
     gapSeconds: 40,
   });
 
@@ -88,8 +88,8 @@ test("farewell plus opening splits even with no speaker turnover and a short gap
   const { scoreCallBoundary } = await load();
 
   const result = scoreCallBoundary({
-    before: [segment("Jorge", "that's all I had", 100), segment("Regina", "great", 110)],
-    after: [segment("Jorge", "can you hear me?", 150), segment("Regina", "yes", 160)],
+    before: [segment("Dmitri", "that's all I had", 100), segment("Priya", "great", 110)],
+    after: [segment("Dmitri", "can you hear me?", 150), segment("Priya", "yes", 160)],
     gapSeconds: 45,
   });
 
@@ -102,8 +102,8 @@ test("speaker turnover plus an opening cue splits with no farewell", async () =>
   const { scoreCallBoundary } = await load();
 
   const result = scoreCallBoundary({
-    before: [segment("Jorge", "the queue depth was flat", 100), segment("Regina", "agreed", 110)],
-    after: [segment("Fabian", "thanks for joining", 150), segment("Molly", "no problem", 160)],
+    before: [segment("Dmitri", "the queue depth was flat", 100), segment("Priya", "agreed", 110)],
+    after: [segment("Tomas", "thanks for joining", 150), segment("Nora", "no problem", 160)],
     gapSeconds: 45,
   });
 
@@ -146,19 +146,19 @@ test("a farewell in the middle of the before window, not its last 3 segments, do
   const { scoreCallBoundary } = await load();
 
   const before = [
-    segment("Jorge", "first a quick recap", 10),
-    segment("Regina", "ok I have to drop in a minute but go on", 20),
-    segment("Jorge", "the migration runs nightly", 30),
-    segment("Regina", "and we watch the queue depth", 40),
-    segment("Jorge", "which was flat all week", 50),
-    segment("Regina", "so we leave the alert as it is", 60),
+    segment("Dmitri", "first a quick recap", 10),
+    segment("Priya", "ok I have to drop in a minute but go on", 20),
+    segment("Dmitri", "the migration runs nightly", 30),
+    segment("Priya", "and we watch the queue depth", 40),
+    segment("Dmitri", "which was flat all week", 50),
+    segment("Priya", "so we leave the alert as it is", 60),
   ];
 
   const result = scoreCallBoundary({
     before,
     after: [
-      segment("Jorge", "one more thing about the alert", 110),
-      segment("Regina", "go ahead", 120),
+      segment("Dmitri", "one more thing about the alert", 110),
+      segment("Priya", "go ahead", 120),
     ],
     gapSeconds: 45,
   });
@@ -173,8 +173,8 @@ test("punctuation and case do not hide a cue: Bye! and BYE. both match", async (
 
   for (const farewell of ["Bye!", "BYE."]) {
     const result = scoreCallBoundary({
-      before: [segment("Jorge", farewell, 100)],
-      after: [segment("Jorge", "back to the queue depth", 150)],
+      before: [segment("Dmitri", farewell, 100)],
+      after: [segment("Dmitri", "back to the queue depth", 150)],
       gapSeconds: 45,
     });
 
@@ -186,8 +186,8 @@ test("an apostrophe cue still matches once punctuation is stripped from both sid
   const { scoreCallBoundary } = await load();
 
   const result = scoreCallBoundary({
-    before: [segment("Jorge", "I'll let you go", 100)],
-    after: [segment("Jorge", "back to the queue depth", 150)],
+    before: [segment("Dmitri", "I'll let you go", 100)],
+    after: [segment("Dmitri", "back to the queue depth", 150)],
     gapSeconds: 45,
   });
 
@@ -229,8 +229,8 @@ test("ordinary mid-call speech does not fire a farewell cue", async () => {
 
   for (const text of innocuous) {
     const result = scoreCallBoundary({
-      before: [segment("Jorge", text, 100)],
-      after: [segment("Jorge", "back to the queue depth", 150)],
+      before: [segment("Dmitri", text, 100)],
+      after: [segment("Dmitri", "back to the queue depth", 150)],
       gapSeconds: 45,
     });
     assert.deepEqual(result.reasons, [], text);
@@ -243,8 +243,8 @@ test("a closing phrase does not fire the opening cue it happens to contain", asy
   // "later on, time to wrap up" normalises to "later on time to wrap up", which
   // contains the opening cue "on time" as a substring but not as a phrase.
   const result = scoreCallBoundary({
-    before: [segment("Jorge", "so the queue depth was flat", 100)],
-    after: [segment("Jorge", "later on, time to wrap up", 150)],
+    before: [segment("Dmitri", "so the queue depth was flat", 100)],
+    after: [segment("Dmitri", "later on, time to wrap up", 150)],
     gapSeconds: 45,
   });
 

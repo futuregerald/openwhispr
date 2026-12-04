@@ -114,7 +114,7 @@ test("the skip branch keeps the lock the user set in the stored transcript", () 
         source: "mic",
         timestamp: 4,
         speaker: "speaker_1",
-        speakerName: "Fabian",
+        speakerName: "Tomas",
         speakerLocked: true,
         speakerLockSource: "user",
       },
@@ -126,7 +126,7 @@ test("the skip branch keeps the lock the user set in the stored transcript", () 
 
   const stored = JSON.parse(writes.at(-1).updates.transcript);
   assert.equal(stored.length, 1, "the locked segment must be matched, not duplicated");
-  assert.equal(stored[0].speakerName, "Fabian", "the name the user set survives the merge");
+  assert.equal(stored[0].speakerName, "Tomas", "the name the user set survives the merge");
   assert.equal(stored[0].speakerLocked, true);
   assert.equal(stored[0].speakerLockSource, "user");
   assert.equal(stored[0].speakerStatus, "locked");
