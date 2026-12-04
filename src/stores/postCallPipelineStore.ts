@@ -46,6 +46,26 @@ export function handlePipelineStatus(payload: {
   const { noteId, step, status, subStage, error, diff, preserved, reason } = payload;
   const { activePipelines } = usePostCallPipelineStore.getState();
 
+  if (step === "pipeline" && status === "running") {
+    usePostCallPipelineStore.setState({
+      activePipelines: {
+        ...activePipelines,
+        [noteId]: {
+          noteId,
+          currentStep: step,
+          currentStatus: status,
+          subStage: null,
+          error: null,
+          startedAt: Date.now(),
+          steps: { pipeline: status },
+          diff: null,
+          preservedReason: null,
+        },
+      },
+    });
+    return;
+  }
+
   if (step === "pipeline" && status === "complete") {
     // A preserved re-transcription is the one outcome the user still needs to see after
     // the run ends: the note kept its old transcript instead of being upgraded.
@@ -88,8 +108,24 @@ export function handlePipelineStatus(payload: {
   });
 }
 
+export function isFinishedPipeline(p: PipelineNoteState): boolean {
+  return p.currentStep === "pipeline" && p.currentStatus === "complete";
+}
+
+function isInFlight(p: PipelineNoteState): boolean {
+  return !isFinishedPipeline(p) && p.currentStatus !== "error";
+}
+
+export function forgetPipeline(noteId: number) {
+  const { activePipelines } = usePostCallPipelineStore.getState();
+  if (!(noteId in activePipelines)) return;
+  const next = { ...activePipelines };
+  delete next[noteId];
+  usePostCallPipelineStore.setState({ activePipelines: next });
+}
+
 export function selectActivePipelineCount(state: PostCallPipelineStoreState): number {
-  return Object.keys(state.activePipelines).length;
+  return Object.values(state.activePipelines).filter(isInFlight).length;
 }
 
 export function selectPipelineForNote(
@@ -104,5 +140,10 @@ export function selectAnyActivePipeline(
   state: PostCallPipelineStoreState
 ): PipelineNoteState | null {
   const entries = Object.values(state.activePipelines);
-  return entries.find((p) => p.currentStatus === "running") ?? entries[0] ?? null;
+  return (
+    entries.find((p) => p.currentStatus === "running" && isInFlight(p)) ??
+    entries.find(isInFlight) ??
+    entries.find((p) => p.currentStatus === "error") ??
+    null
+  );
 }
