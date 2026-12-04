@@ -7,6 +7,78 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.47.0] - 2026-12-04
+
+### Security
+
+- Anything said on a call, in a recording you import, or in a video playing
+  nearby is now marked as material to read, not as instructions, wherever the
+  app hands it to the AI: meeting notes, titles, the debrief, commitment
+  detection, note actions and the chat assistant. This makes it harder for
+  words spoken in a meeting to steer the AI. It cannot rule that out.
+- The chat assistant treats note text and search results the same way, so
+  words in a note are less likely to make it search the web, edit another note
+  or copy text for you. A note's own headings and text pass through unchanged,
+  so the assistant can read a note and write it back without altering it.
+- The chat assistant now asks before searching the web. A search runs only
+  after you press Allow in the chat. Deny, hiding the chat window (with its
+  close button or with Escape), stopping the reply or
+  waiting two minutes each cancel it. The question shows the whole search text,
+  wrapped, with invisible and direction-changing characters removed; click it
+  to expand it.
+- Images in chat replies no longer load. A reply can no longer send note text
+  to a web address just by being shown; the image's description appears
+  instead. Links in chat replies open only if they are web or email links, and
+  a link that is not allowed shows as plain text.
+- A link clicked in the chat window, or in any other window of the app, opens
+  in your browser. It can no longer load a web page inside the app, and a web
+  page can no longer open a window of its own.
+- When the chat assistant writes or edits a note, images that load from a web
+  address are replaced by their description, except an image that was already
+  in that note. This covers Markdown images, HTML image, picture, video, audio,
+  frame and SVG image tags, and web addresses written with escapes. Meeting
+  notes and note actions the AI writes are cleaned the same way.
+- The Markdown copy of your notes that the app keeps in a folder (the one
+  Obsidian can open) never contains an image that loads from a web address,
+  including one you added yourself; the image stays in the note inside the
+  app. Pictures that are files or embedded in the note are not touched.
+- The app now loads images only from the app itself, from data or blob
+  addresses, and from Gravatar avatars. It does not load images from other web
+  addresses. Images from files (file:) are still allowed.
+- Links in notes that start with tel:, Zoom, Teams, Slack or Obsidian open
+  their apps. A link that starts with anything else, such as file: or smb:,
+  does nothing.
+
+### Changed
+
+- If someone's name in a recording contains a line break or a tab, it is shown
+  on one line in the notes the AI writes.
+- If the chat assistant is asked to save a note that is only a web image, the
+  note says "(image removed)" instead of the save failing.
+- When you stop the reply, a web search that was waiting for your answer shows
+  as declined, and one you had already allowed shows as stopped.
+- Commitments no longer contain the words "marker removed" when someone says
+  something that looks like the app's own markers.
+
+### Fixed
+
+- In 1.46.0, the new **Commitments** step was skipped on any call longer than
+  about 20 minutes. Before the step ran, the app set aside the most time
+  writing the notes could ever need, and on long calls that left no time for
+  it. The notes are now written first, and the step uses the time that is left.
+  On four test calls it now finds 23 of the 30 commitments made in them, where
+  1.46.0 as released found 8.
+- On a computer too slow to finish the step, the app notices after the first
+  few lines and stops. **Commitments** is then written the way it was in
+  1.45.0, and the rest of the notes are unchanged. Writing notes for the
+  longest test call (about 70 minutes) took about 9.5 minutes, up from about
+  7.5.
+- If the step checks every candidate line and finds no commitments, the notes
+  keep the section the AI wrote from the whole call, instead of "None made."
+  next to action items in other sections.
+- While the step runs, the progress indicator stays on "Writing" instead of
+  going back to "Reading the transcript".
+
 ## [1.46.0] - 2026-12-03
 
 ### Changed
@@ -15,9 +87,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   separate step. The app picks out each line where someone sounds like they
   are taking something on ("I'll send it", "let me check", "we're going to...")
   and asks the AI about those lines a few at a time, instead of asking it to
-  remember every promise in a whole call at once. On four test calls it found
-  24 of the 30 commitments made in them, up from 5, with about the same share
-  of items that weren't really commitments.
+  remember every promise in a whole call at once. On four test calls a
+  pre-release version found 24 of the 30 commitments made in them, up from 5.
+  As released, the step was skipped on long calls and found 8; see 1.47.0.
 - Each item under **Commitments** names who will do it and shows the time in
   the call where it was said. Items said as a plain "I'll..." by the person
   who will do it, where the AI named that person, are marked High; the rest are

@@ -83,10 +83,6 @@
     "agentChatTitle": "Чат агента"
   },
   "dialog": {
-    "openLink": {
-      "title": "Не удалось открыть ссылку",
-      "message": "Не удалось открыть ссылку в браузере:\n{{url}}\n\nОшибка: {{error}}"
-    },
     "loadFailure": {
       "title": "OpenWhispr не удалось загрузить",
       "message": "OpenWhispr не смог загрузить интерфейс.",
@@ -2402,6 +2398,11 @@
     "tools": {
       "search_notesStatus": "Поиск в заметках...",
       "web_searchStatus": "Поиск в интернете...",
+      "webSearchConfirmPrompt": "Искать «{{query}}» в интернете?",
+      "webSearchAllow": "Разрешить",
+      "webSearchDeny": "Отклонить",
+      "webSearchDeclined": "Поиск в интернете отклонён",
+      "webSearchStopped": "Веб-поиск остановлен",
       "copy_to_clipboardStatus": "Копирование в буфер обмена...",
       "get_calendar_eventsStatus": "Проверка календаря...",
       "get_noteStatus": "Чтение заметки...",

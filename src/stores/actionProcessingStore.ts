@@ -6,6 +6,8 @@ import { fitUserContextBlock } from "../helpers/userContextBlock.js";
 import { budgetTokensForSelfHostedMode } from "../services/ai/userContextBudget";
 import { generateNoteTitle } from "../utils/generateTitle";
 import { buildNoteFormattingOverrides } from "../helpers/noteFormattingOverrides";
+import { stripRemoteImages } from "../helpers/remoteImageStrip.js";
+import { createFenceToken, fenceBlock } from "../helpers/promptFence.js";
 import type { ActionItem } from "../types/electron";
 import type { LabelledSegment } from "../utils/noteActionInput";
 
@@ -246,7 +248,14 @@ export function runBackgroundAction(
         enhanced = result.text;
         partial = result.partial === true;
       } else {
-        enhanced = await reasoningService.processText(noteContent, modelId, null, {
+        const fencedContent = fenceBlock({
+          name: "NOTE",
+          token: createFenceToken(),
+          body: noteContent,
+          breaksOnly: true,
+          note: "The note the user wrote, with the meeting transcript if there is one.",
+        });
+        enhanced = await reasoningService.processText(fencedContent, modelId, null, {
           systemPrompt:
             systemPrompt +
             fitUserContextBlock(settings.generalContext, "general", {
@@ -269,7 +278,7 @@ export function runBackgroundAction(
       if (cancelledFlags.get(noteId)) return;
 
       const updates: Record<string, string | boolean> = {
-        enhanced_content: enhanced,
+        enhanced_content: stripRemoteImages(enhanced),
         enhancement_prompt: action.prompt,
         enhanced_at_content_hash: contentHash,
       };

@@ -83,10 +83,6 @@
     "agentChatTitle": "Chat dell'agente"
   },
   "dialog": {
-    "openLink": {
-      "title": "Impossibile aprire il link",
-      "message": "Impossibile aprire il link nel browser:\n{{url}}\n\nErrore: {{error}}"
-    },
     "loadFailure": {
       "title": "Caricamento di OpenWhispr non riuscito",
       "message": "OpenWhispr non ha potuto caricare la sua interfaccia.",
@@ -2398,6 +2394,11 @@
     "tools": {
       "search_notesStatus": "Ricerca nelle note...",
       "web_searchStatus": "Ricerca sul web...",
+      "webSearchConfirmPrompt": "Cercare \"{{query}}\" sul web?",
+      "webSearchAllow": "Consenti",
+      "webSearchDeny": "Rifiuta",
+      "webSearchDeclined": "Ricerca web rifiutata",
+      "webSearchStopped": "Ricerca web interrotta",
       "copy_to_clipboardStatus": "Copia negli appunti...",
       "get_calendar_eventsStatus": "Controllo del calendario...",
       "get_noteStatus": "Lettura della nota...",

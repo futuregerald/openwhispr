@@ -43,7 +43,11 @@ const EVALUATION_CALLS = 19;
 const TEAM_CALLS = 16;
 
 const isKindPrompt = (prompt) => prompt.includes(KIND_PROMPT_TAIL);
-const isSectionPrompt = (prompt) => prompt.includes("END OF ANALYSIS NOTES.");
+const prefixThrough = (prompt, name) => {
+  const match = new RegExp(`END OF ${name} F[a-z2-7]{10}\\.`).exec(prompt);
+  return prompt.slice(0, match.index + match[0].length);
+};
+const isSectionPrompt = (prompt) => /END OF ANALYSIS NOTES F[a-z2-7]{10}\./.test(prompt);
 
 // Substrings of instructions that carry no {{me}} token, so they survive
 // rendering byte for byte and can identify which pass a recorded prompt is.
@@ -125,9 +129,7 @@ test("every prompt after the first shares the transcript prefix byte for byte", 
   const h = harness({ kindAnswer: "interview" });
   await runMeetingDebrief(h.options);
 
-  const marker = "END OF TRANSCRIPT.";
-  const first = h.calls[0].prompt;
-  const prefix = first.slice(0, first.indexOf(marker) + marker.length);
+  const prefix = prefixThrough(h.calls[0].prompt, "TRANSCRIPT");
 
   assert.ok(prefix.includes("[00:00] You: How did the migration land?"));
   assert.ok(prefix.includes("[00:42] Dana:"));
@@ -136,11 +138,7 @@ test("every prompt after the first shares the transcript prefix byte for byte", 
   }
 
   const sectionPrompts = h.calls.filter((c) => isSectionPrompt(c.prompt)).map((c) => c.prompt);
-  const analysisMarker = "END OF ANALYSIS NOTES.";
-  const sectionPrefix = sectionPrompts[0].slice(
-    0,
-    sectionPrompts[0].indexOf(analysisMarker) + analysisMarker.length
-  );
+  const sectionPrefix = prefixThrough(sectionPrompts[0], "ANALYSIS NOTES");
   for (const prompt of sectionPrompts) {
     assert.ok(prompt.startsWith(sectionPrefix), "the analysis block must be identical per section");
   }
@@ -654,9 +652,7 @@ test("without a restoreTo nothing is relabelled and the prompts keep the segment
 test("the transcript prefix is byte-identical across every call of a relabelled run", async () => {
   const h = recorderRun({ kindAnswer: "interview" });
   await runMeetingDebrief(h.options);
-  const marker = "END OF TRANSCRIPT.";
-  const first = h.calls[0].prompt;
-  const prefix = first.slice(0, first.indexOf(marker) + marker.length);
+  const prefix = prefixThrough(h.calls[0].prompt, "TRANSCRIPT");
   for (const call of h.calls) assert.ok(call.prompt.startsWith(prefix));
 });
 

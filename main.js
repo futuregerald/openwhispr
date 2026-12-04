@@ -24,6 +24,7 @@ const {
   dialog,
   ipcMain,
   session,
+  shell,
   systemPreferences,
 } = require("electron");
 const path = require("path");
@@ -185,6 +186,18 @@ const { i18nMain, changeLanguage } = require("./src/helpers/i18nMain");
 const { ensureYdotool } = require("./src/helpers/ensureYdotool");
 const sidecarRegistry = require("./src/helpers/sidecarRegistry");
 const { reapStaleSidecars } = require("./src/helpers/sidecarReaper");
+const DevServerManager = require("./src/helpers/devServerManager");
+const { installNavigationGuard } = require("./src/helpers/navigationGuard");
+
+app.on("web-contents-created", (_event, contents) => {
+  installNavigationGuard(contents, {
+    getTargets: () => ({
+      devServerUrl: process.env.NODE_ENV === "development" ? DevServerManager.DEV_SERVER_URL : null,
+      indexFilePath: DevServerManager.getAppFilePath(false)?.path ?? null,
+    }),
+    openExternal: (url) => shell.openExternal(url).catch(() => {}),
+  });
+});
 
 // Manager instances - initialized after app.whenReady()
 let debugLogger = null;
