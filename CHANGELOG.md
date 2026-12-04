@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.43.0] - 2026-12-03
+
+### Changed
+
+- Meeting notes point at the right moment more often. When a quote's
+  timestamp is off, it moves to the line where those words were actually said,
+  as long as they were said in only one place. Timestamps written as ranges or
+  lists, such as [20:20-20:53] or [03:38, 10:36], become single moments. On four
+  real calls, timestamps pointing at the wrong line fell from 21 to 5, and
+  ranges and lists fell from 31 to none.
+- Your own words are credited to you more reliably. While writing the notes,
+  the app labels your lines "Recorder" so the model stops confusing your label
+  with people saying "you"; the finished notes still call you "you". On three of
+  the four test calls, lines wrongly credited to someone else fell from 6 to 2.
+  Very long recordings that join several calls together still get some of
+  these wrong.
+- The notes list more commitments: up to twelve instead of four, including
+  plans like "we're going to" or "let me" and arranging a follow-up. Saying
+  when you're free, or something already done, no longer counts. The model
+  still misses many commitments on long calls, and lists some remarks that
+  aren't commitments.
+- Fewer stray working words: labels such as "Driver:" or "Missing outcomes:"
+  that the model sometimes left at the start of a line are removed, and the
+  text after them stays.
+- Gaps & Risks and Dynamics leave out greetings, holidays and scheduling chatter
+  for meetings that are not interviews or evaluations.
+- A name someone only mentioned is written as, for example, "Speaker 3
+  (introduced themselves as Jay)" instead of being given to a speaker.
+- Tidier notes: an action item already in Commitments isn't repeated under
+  Topics (an item only Topics had is moved into Commitments, never lost); a list
+  item repeated word for word in the same list is written once; repeated or
+  empty headings in the shorter notes for very long calls are merged or removed.
+
+### Fixed
+
+- Some recordings showed timestamps as very long numbers, such as
+  [29735764535:35], because they stored clock times instead of seconds from the
+  start. The notes now count from the start of the recording, or from the first
+  line when the start isn't known. The transcript view and exports are
+  unchanged.
+- Timestamps past 999 minutes, which only joined recordings reach, are now
+  checked against the transcript like any other, so an invented one can't stay
+  in the notes.
+
 ## [1.42.2] - 2026-12-02
 
 ### Fixed

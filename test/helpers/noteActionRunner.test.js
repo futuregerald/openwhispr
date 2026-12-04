@@ -567,3 +567,11 @@ test("a small context keeps the single call it makes today", async () => {
   assert.equal(result.passes, 1);
   assert.equal(h.calls.length, 1);
 });
+
+test("the extraction prompt maps only I to the speaker label on the line", () => {
+  const { EXTRACTION_PROMPT } = require("../../src/helpers/noteActionRunner");
+  assert.ok(
+    EXTRACTION_PROMPT.includes(`When a line says "I", the owner is that line's speaker label.`)
+  );
+  assert.ok(!/\bor "we"/.test(EXTRACTION_PROMPT));
+});

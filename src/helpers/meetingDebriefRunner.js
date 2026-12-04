@@ -4,14 +4,22 @@ const {
   ANALYSIS_LABELS,
   KIND_MAX_TOKENS,
   KIND_TEMPERATURE,
+  appliesToKind,
   debriefSystemPrompt,
   buildKindPrompt,
   buildProbePrompt,
   buildSectionPrompt,
+  gapsInstruction,
   topicsInstruction,
   renderDebriefTranscript,
   resolveRecorderLabel,
 } = require("./meetingDebriefPrompts");
+const {
+  consolidateActionItems,
+  dropForbiddenSentences,
+  dropDuplicateListItems,
+  restoreRecorderLabel,
+} = require("./debriefSectionCleanup");
 const {
   runnerError,
   throwIfPastDeadline,
@@ -31,6 +39,7 @@ const DEFAULT_DEADLINE_MS = 10 * 60 * 1000;
 const UNCLASSIFIED_KIND = "other";
 const ABSENT_PROBE_ANSWER = "nothing";
 const TOPICS_SECTION = "topics";
+const GAPS_SECTION = "gaps";
 const EMPTY_SECTION_BODY = "NONE";
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -43,12 +52,6 @@ const stripEchoedHeading = (text, heading) =>
     ),
     ""
   );
-
-// On a word boundary rather than a bare substring, so "interviewer" does not turn
-// on an Assessment section that hands the reader a hire/no-hire lean about a named
-// person for a meeting that was not an evaluation.
-const appliesToKind = (when, kind) =>
-  !when || when.contains.some((word) => new RegExp(`\\b${word}\\b`, "i").test(String(kind ?? "")));
 
 const composeAnalysis = (answers) =>
   ANALYSIS_LABELS.map(
@@ -64,12 +67,17 @@ const exhaustedBySlowness = (error) =>
   error?.code === "LOCAL_MULTIPASS_FAILED" &&
   classifyInferenceError({ code: error.details?.cause, message: error.message }) === "slow";
 
-const instructionFor = (section, meetingTypeTemplate) =>
-  section.name === TOPICS_SECTION ? topicsInstruction(meetingTypeTemplate) : section.instruction;
+const instructionFor = (section, meetingTypeTemplate, kind) => {
+  if (section.name === TOPICS_SECTION) return topicsInstruction(meetingTypeTemplate);
+  if (section.name === GAPS_SECTION) return gapsInstruction(kind);
+  return section.instruction;
+};
 
 async function runMeetingDebrief({
   infer,
-  segments,
+  prepared = null,
+  segments: plainSegments = [],
+  restoreTo: plainRestoreTo = null,
   meetingTypeTemplate = null,
   userContextBlock = "",
   onProgress = null,
@@ -82,6 +90,8 @@ async function runMeetingDebrief({
   now = () => Date.now(),
 }) {
   const startedAt = now();
+  const segments = prepared ? prepared.segments : plainSegments;
+  const restoreTo = prepared ? prepared.restoreTo : plainRestoreTo;
   const transcript = renderDebriefTranscript(segments);
   if (!transcript) throw runnerError("Nothing to process", "LOCAL_CONTEXT_EXCEEDED");
 
@@ -123,7 +133,7 @@ async function runMeetingDebrief({
     if (appliesToKind(probe.when, kind)) {
       beforePass("probing");
       const { text } = await inferPass(
-        buildProbePrompt(transcript, probe.instruction, recorderLabel),
+        buildProbePrompt(transcript, probe.instruction, recorderLabel, probe.bullets),
         { systemPrompt, maxTokens: probe.maxTokens, temperature: probe.temperature }
       );
       if (text == null) failedProbes += 1;
@@ -137,6 +147,14 @@ async function runMeetingDebrief({
   const skipped = [];
   let unverifiedQuotes = 0;
   let invalidTimestamps = 0;
+  let reanchoredCitations = 0;
+  let droppedSentences = 0;
+  let strippedLabels = 0;
+  let droppedDuplicateItems = 0;
+  let normalisedRanges = 0;
+  let misattributedQuotes = 0;
+  let restoredRecorderLabels = 0;
+  let unrestoredRecorderLabels = 0;
 
   for (const section of SECTIONS) {
     if (appliesToKind(section.when, kind)) {
@@ -145,18 +163,35 @@ async function runMeetingDebrief({
         buildSectionPrompt(
           transcript,
           analysis,
-          instructionFor(section, meetingTypeTemplate),
+          instructionFor(section, meetingTypeTemplate, kind),
           recorderLabel
         ),
         { systemPrompt, maxTokens: section.maxTokens, temperature: section.temperature }
       );
       const stripped = text == null ? "" : stripEchoedHeading(text, section.heading).trim();
-      const verified = verifyDebriefSection(stripped, transcript, userContextBlock);
+      const verified = verifyDebriefSection(stripped, transcript, userContextBlock, {
+        checkAttribution: Boolean(restoreTo),
+      });
       unverifiedQuotes += verified.unverifiedQuotes;
       invalidTimestamps += verified.invalidTimestamps;
-      const body = verified.text.trim();
+      reanchoredCitations += verified.reanchoredCitations;
+      normalisedRanges += verified.normalisedRanges;
+      misattributedQuotes += verified.misattributedQuotes;
+      const filtered = dropForbiddenSentences(verified.text.trim(), {
+        templateText: meetingTypeTemplate,
+      });
+      droppedSentences += filtered.droppedSentences;
+      strippedLabels += filtered.strippedLabels;
+      const restored = restoreTo
+        ? restoreRecorderLabel(filtered.text, recorderLabel, restoreTo)
+        : { text: filtered.text, restored: 0, unrestored: 0 };
+      restoredRecorderLabels += restored.restored;
+      unrestoredRecorderLabels += restored.unrestored;
+      const deduped = dropDuplicateListItems(restored.text.trim());
+      droppedDuplicateItems += deduped.removed;
+      const body = deduped.text.trim();
       if (body && body.toUpperCase() !== EMPTY_SECTION_BODY) {
-        written.push(`${section.heading}\n\n${body}`);
+        written.push({ name: section.name, heading: section.heading, body });
       } else {
         skipped.push(section.name);
       }
@@ -176,14 +211,28 @@ async function runMeetingDebrief({
     });
   }
 
+  const consolidated = consolidateActionItems(written);
+
   return {
-    text: written.join("\n\n"),
+    text: consolidated.sections
+      .map((section) => `${section.heading}\n\n${section.body}`)
+      .join("\n\n"),
     calls,
     skipped,
     failedProbes,
     kind,
     unverifiedQuotes,
     invalidTimestamps,
+    reanchoredCitations,
+    droppedSentences,
+    strippedLabels,
+    droppedDuplicateItems,
+    normalisedRanges,
+    misattributedQuotes,
+    restoredRecorderLabels,
+    unrestoredRecorderLabels,
+    removedActionItems: consolidated.removedActionItems,
+    dedupedCommitments: consolidated.dedupedCommitments,
   };
 }
 
