@@ -3,6 +3,7 @@ const {
   BOX,
   parseChecklistItem,
   isDuplicateItem,
+  isCrossSectionDuplicate,
   isExactDuplicate,
   itemBlockEnd,
   splitRunOn,
@@ -11,6 +12,8 @@ const { INSTRUCTION_LEAK_LABELS } = require("./meetingDebriefPrompts");
 
 const ACTION_HEADER =
   /^\s*(?:#{1,6}\s*)?(?:\*\*|__)?(?:action items|next steps)(?:\*\*|__)?\s*:?\s*(?:\*\*|__)?[ \t]*(.*)$/i;
+const COMMITMENTS_HEADER =
+  /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:#{1,6}\s*)?(?:\*\*|__)?commitments?(?:\s+made)?\s*:?\s*(?:\*\*|__)?\s*:?\s*$/i;
 const BOX_START = new RegExp(`^[-*+]?\\s*${BOX}`);
 const FENCE = /^\s*(```|~~~)/;
 const COMMITMENTS_SECTION = "commitments";
@@ -107,7 +110,56 @@ function movedBlock(lines, block) {
   return [asDashItem(first), ...lines.slice(block.start + 1, block.end)].join("\n");
 }
 
-function stripActionList(body, commitmentsBody = "") {
+function commitmentsListBlocks(lines, from, headerIsBullet) {
+  const blocks = [];
+  let cursor = from;
+  const headerIndent = headerIsBullet ? indentOf(lines[from - 1]) : -1;
+  let childIndent = null;
+  while (cursor < lines.length) {
+    const line = lines[cursor];
+    if (isBlank(line)) break;
+    if (!BULLET_PREFIX.test(line) || indentOf(line) <= headerIndent) break;
+    if (childIndent === null) childIndent = indentOf(line);
+    if (indentOf(line) !== childIndent) break;
+    const end = itemBlockEnd(lines, cursor);
+    blocks.push({ start: cursor, end });
+    cursor = end;
+  }
+  return blocks;
+}
+
+const commitmentItemOf = (line) =>
+  parseChecklistItem(`- [ ] ${line.replace(BULLET_PREFIX, "").replace(BOX_START, "").trim()}`);
+
+function stripCommitmentsList(lines, headerIndex, known) {
+  const headerIsBullet = BULLET_PREFIX.test(lines[headerIndex]);
+  const blocks = commitmentsListBlocks(lines, headerIndex + 1, headerIsBullet);
+  if (blocks.length === 0) return null;
+  const keptItems = [];
+  const kept = [];
+  let removed = 0;
+  for (const block of blocks) {
+    const item = commitmentItemOf(lines[block.start]);
+    const childless = block.end === block.start + 1;
+    const heldByPass = item && known.some((row) => isCrossSectionDuplicate(row, item));
+    const repeat =
+      item && childless && keptItems.some((earlier) => isExactDuplicate(earlier, item));
+    if (heldByPass || repeat) {
+      removed += 1;
+      continue;
+    }
+    if (item) keptItems.push(item);
+    kept.push(...lines.slice(block.start, block.end));
+  }
+  if (removed === 0) return null;
+  return { end: blocks[blocks.length - 1].end, kept, removed };
+}
+
+function stripActionList(
+  body,
+  commitmentsBody = "",
+  { keepUnique = false, commitmentLists = false } = {}
+) {
   const source = String(body ?? "");
   const lines = source.split("\n");
   const known = checklistItemsOf(commitmentsBody);
@@ -123,6 +175,24 @@ function stripActionList(body, commitmentsBody = "") {
     if (fenceMatch) {
       if (!fence) fence = fenceMatch[1];
       else if (fence === fenceMatch[1]) fence = null;
+    }
+    if (keepUnique && commitmentLists && !fence && !fenceMatch && COMMITMENTS_HEADER.test(line)) {
+      const listed = stripCommitmentsList(lines, i, known);
+      if (listed) {
+        removed += listed.removed;
+        touched = true;
+        if (listed.kept.length > 0) {
+          out.push(line, ...listed.kept);
+        } else if (
+          out.length > 0 &&
+          isBlank(out[out.length - 1]) &&
+          (listed.end >= lines.length || isBlank(lines[listed.end]))
+        ) {
+          out.pop();
+        }
+        i = listed.end - 1;
+        continue;
+      }
     }
     const header = fence || fenceMatch ? null : ACTION_HEADER.exec(line);
     const rest = header ? header[1].trim() : null;
@@ -141,11 +211,47 @@ function stripActionList(body, commitmentsBody = "") {
       ...runOn.items.map((text) => ({ text: asDashItem(text) })),
       ...blocks.map((block) => ({ text: movedBlock(lines, block) })),
     ];
-    for (const candidate of candidates) {
+    const sameItem = keepUnique ? isCrossSectionDuplicate : isDuplicateItem;
+    const duplicate = candidates.map((candidate) => {
       const item = parseChecklistItem(candidate.text.split("\n")[0]);
-      if (known.some((earlier) => isDuplicateItem(earlier, item))) removed += 1;
-      else moved.push(candidate.text);
+      return known.some((earlier) => sameItem(earlier, item));
+    });
+    if (keepUnique) {
+      const dropped = duplicate.filter(Boolean).length;
+      if (dropped === 0) {
+        out.push(line);
+        continue;
+      }
+      removed += dropped;
+      touched = true;
+      const keptRunOn = candidates
+        .slice(0, runOn.items.length)
+        .filter((_, k) => !duplicate[k])
+        .map((candidate) => candidate.text);
+      const keptBlocks = blocks
+        .filter((_, k) => !duplicate[runOn.items.length + k])
+        .flatMap((block) => lines.slice(block.start, block.end));
+      const kept = [...keptRunOn, ...keptBlocks];
+      if (kept.length === 0) {
+        if (runOn.trailing) out.push(runOn.trailing);
+        else if (
+          out.length > 0 &&
+          isBlank(out[out.length - 1]) &&
+          (end >= lines.length || isBlank(lines[end]))
+        ) {
+          out.pop();
+        }
+      } else {
+        out.push(line.slice(0, line.length - header[1].length).trimEnd(), ...kept);
+        if (runOn.trailing) out.push(runOn.trailing);
+      }
+      i = end - 1;
+      continue;
     }
+    duplicate.forEach((isDuplicate, k) => {
+      if (isDuplicate) removed += 1;
+      else moved.push(candidates[k].text);
+    });
     touched = true;
     if (runOn.trailing) out.push(runOn.trailing);
     else if (
@@ -389,7 +495,7 @@ function restoreRecorderLabel(body, debriefLabel, placeholder) {
   return { text, restored, unrestored };
 }
 
-function consolidateActionItems(sections) {
+function consolidateActionItems(sections, { stripDuplicatesOnly = false } = {}) {
   const commitments = sections.find((section) => section.name === COMMITMENTS_SECTION);
   if (!commitments || !hasChecklistItem(commitments.body)) {
     return { sections, removedActionItems: 0, dedupedCommitments: 0 };
@@ -400,7 +506,10 @@ function consolidateActionItems(sections) {
   const cleaned = sections.map((section) => {
     if (section.name === COMMITMENTS_SECTION) return { ...section, body: deduped.text };
     if (!ACTION_LIST_SECTIONS.has(section.name)) return section;
-    const stripped = stripActionList(section.body, deduped.text);
+    const stripped = stripActionList(section.body, deduped.text, {
+      keepUnique: stripDuplicatesOnly,
+      commitmentLists: section.name !== "topics",
+    });
     removedActionItems += stripped.removed;
     for (const block of stripped.moved) {
       const item = parseChecklistItem(block.split("\n")[0]);
