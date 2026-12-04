@@ -180,6 +180,7 @@ export default function NoteEditor({
     [markViewChosen]
   );
   const [chatMode, setChatMode] = useState<EmbeddedChatMode>("hidden");
+  const [holdsSeveralCalls, setHoldsSeveralCalls] = useState(false);
   const [folderSearch, setFolderSearch] = useState("");
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
@@ -221,7 +222,9 @@ export default function NoteEditor({
       await window.electronAPI?.downloadWhisperModel?.("large");
       return;
     }
-    const result = await window.electronAPI?.retryPipelineStep?.(note.id, "retranscribe");
+    const result = await window.electronAPI?.retryPipelineStep?.(note.id, "retranscribe", {
+      allowOverwrite: true,
+    });
     if (result && result.success === false) {
       toast({
         title: t("notes.reprocess.failed", { error: result.error }),
@@ -790,7 +793,11 @@ export default function NoteEditor({
   return (
     <div className="flex h-full min-h-0">
       <div className="flex-1 min-w-0 flex flex-col">
-        <CallSplitBanner note={note} pipelineRunning={isPipelineBusy} />
+        <CallSplitBanner
+          note={note}
+          pipelineRunning={isPipelineBusy}
+          onVisibleChange={setHoldsSeveralCalls}
+        />
         {preservedTranscriptKey && (
           <div className="mx-5 mt-3 rounded-md border border-amber-500/30 bg-amber-500/8 px-3 py-2 text-[11px] leading-relaxed text-foreground/70">
             <span className="font-medium text-foreground/80">{t("pipeline.preserved.title")}</span>{" "}
@@ -1162,6 +1169,7 @@ export default function NoteEditor({
                 splitEarliestIndex={
                   lineSplit.kind === "available" ? lineSplit.earliestIndex : undefined
                 }
+                splitHintVisible={holdsSeveralCalls}
               />
             ) : viewMode === "transcript" && hasMeetingTranscript ? (
               <RichTextEditor key="transcript" value={effectiveTranscript} disabled />

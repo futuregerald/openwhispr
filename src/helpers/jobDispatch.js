@@ -22,14 +22,15 @@ const JOB_KINDS = {
 
 const HANDLERS = {
   [JOB_KINDS.POST_CALL_PIPELINE]: ({ postCallPipelineManager }, payload) =>
-    postCallPipelineManager.run(
-      payload.noteId,
-      payload.fromStep ? { fromStep: payload.fromStep } : {}
-    ),
+    postCallPipelineManager.run(payload.noteId, {
+      ...(payload.fromStep ? { fromStep: payload.fromStep } : {}),
+      ...(payload.allowOverwrite === true ? { allowOverwrite: true } : {}),
+    }),
 
   [JOB_KINDS.REGENERATE_NOTES]: ({ postCallPipelineManager }, payload) =>
     postCallPipelineManager.runSingleStep(payload.noteId, "notes", {
       allowOverwrite: payload.allowOverwrite === true,
+      ...(payload.onlyIfMissing === true ? { onlyIfMissing: true } : {}),
     }),
 
   [JOB_KINDS.REPAIR_NOTE_ATTRIBUTION]: ({ ipcHandlers }, payload) =>

@@ -360,11 +360,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
 
   // Post-call pipeline
   getPipelineStatus: () => ipcRenderer.invoke("get-pipeline-status"),
-  retryPipelineStep: (noteId, fromStep) =>
-    ipcRenderer.invoke("retry-pipeline-step", noteId, fromStep),
+  retryPipelineStep: (noteId, fromStep, options) =>
+    ipcRenderer.invoke("retry-pipeline-step", noteId, fromStep, options),
   getNoteRetrySteps: (noteIds) => ipcRenderer.invoke("get-note-retry-steps", noteIds),
   scanNoteCallBoundaries: (noteId) => ipcRenderer.invoke("scan-note-call-boundaries", noteId),
-  splitNoteCalls: (noteId) => ipcRenderer.invoke("split-note-calls", noteId),
+  splitNoteCalls: (noteId, cuts) => ipcRenderer.invoke("split-note-calls", noteId, cuts),
   splitNoteAtLine: (noteId, lineIndex, titles, expectedText) =>
     ipcRenderer.invoke("split-note-at-line", noteId, lineIndex, titles, expectedText),
   dismissNoteCallSplit: (noteId) => ipcRenderer.invoke("dismiss-note-call-split", noteId),

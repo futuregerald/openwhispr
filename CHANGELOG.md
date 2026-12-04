@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.45.0] - 2026-12-03
+
+### Fixed
+
+- Recordings that ran across several calls are now recognised even when the
+  calls are hours or days apart, or when stray noises sit in the silence
+  between them. Before, a recording left running over several calls was
+  usually treated as one call.
+- Calls whose speakers aren't named are now told apart by who is speaking, so
+  a change of voices counts as a new call even without names.
+
+### Changed
+
+- A recording's notes now wait only when its transcript shows a call ending: a
+  goodbye, a greeting, or different people speaking. This avoids one long set
+  of notes that mixes different meetings, and the recording shows "Waiting for
+  a split" in the notes list until you split it or choose **Keep as one
+  recording**. A long silence on its own is offered as a split, but the notes
+  are still written.
+- **Split** now opens a list of the places where a call seems to end, with the
+  time and the first line after each. Tick the ones you want, and only those
+  are split. The ones you leave unticked count as "keep together": they are
+  not offered again, and notes are not held back for them.
+- To split joined calls yourself, point at any line of the transcript and click
+  the scissors. While recording, press **NEXT** on the recorder to start a new
+  note at that moment. The banner now says so.
+- If you can't split yet because the transcript is still being prepared, the
+  banner says so instead of just greying out the button.
+- **Reprocess** on a single note writes its notes as asked, even for a
+  recording that looks like several calls. **Reprocess all** leaves the
+  existing notes of a recording that is waiting for a split unchanged.
+- If you change the speakers of a waiting recording so it no longer shows a
+  call ending, its notes are now written, and "Waiting for a split" updates in
+  the notes list.
+- Dating the pieces of a split is now right for every split, including a
+  part that was split again, or split into several pieces at once.
+
 ## [1.44.0] - 2026-12-03
 
 ### Changed

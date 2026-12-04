@@ -2934,13 +2934,23 @@ test("a welded recording is reported, not split: the library does not grow", asy
     "nothing may be marked a slice of a longer recording until the user confirms"
   );
 
-  for (const step of ["classify", "title", "notes"]) {
+  for (const step of ["classify", "title"]) {
     assert.deepEqual(
       statusesFor(mocks, 1, step),
       ["running", "complete"],
       `the note must still run ${step} exactly once`
     );
   }
+
+  assert.deepEqual(
+    statusesFor(mocks, 1, "notes"),
+    ["skipped"],
+    "a cue-backed boundary holds the notes back until the user splits or keeps it as one"
+  );
+  assert.equal(
+    mocks.events.find((e) => e.step === "notes" && e.status === "skipped")?.reason,
+    "awaiting-split"
+  );
 });
 
 test("a recording with one call stays one note and the split step reports skipped", async () => {

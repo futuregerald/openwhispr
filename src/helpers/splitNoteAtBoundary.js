@@ -230,7 +230,7 @@ function splitNoteAtBoundary({
     assertWrote(
       databaseManager.updateNote(noteId, {
         transcript: JSON.stringify(parentSegments),
-        split_parent_note_id: noteId,
+        split_parent_note_id: parent.split_parent_note_id ?? noteId,
         slice_start_s: parentSlice.start,
         slice_end_s: parentSlice.end,
         audio_duration_seconds: sliceDurationSeconds(parentSlice),

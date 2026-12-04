@@ -1,5 +1,5 @@
 import { detectCallBoundaries } from "./callBoundaries.js";
-import { cutReportAt, timePositionOfIndex } from "./lineCut.js";
+import { cutReportAt, firstLineInTime, timePositionOfIndex } from "./lineCut.js";
 import { splitSafetyOf } from "./splitSafety.js";
 
 const FAILURE_KEY_BY_REASON = {
@@ -15,6 +15,7 @@ const FAILURE_KEY_BY_REASON = {
   "split-failed-partway": "notes.callSplit.failedPartway",
   "pipeline-running": "notes.callSplit.failedPipelineRunning",
   "transcript-changed": "notes.splitAtLine.failedTranscriptChanged",
+  "cut-not-found": "notes.callSplit.failedStale",
 };
 
 export function splitFailureKey(reason) {
@@ -95,13 +96,6 @@ export function splitPreview(segments, lineIndex, clockMs) {
       second.indices.some((index) => index < lineIndex),
   };
 }
-
-const firstLineInTime = (segments, indices) =>
-  indices.reduce((best, index) => {
-    const stamp = segments[index].timestamp;
-    const bestStamp = segments[best].timestamp;
-    return stamp < bestStamp || (stamp === bestStamp && index < best) ? index : best;
-  });
 
 export function detectedGapSuggestion(segments, clockMs) {
   if (!Array.isArray(segments) || segments.length === 0) return null;

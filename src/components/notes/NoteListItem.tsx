@@ -57,6 +57,7 @@ interface NoteListItemProps {
    * meeting that has a transcript and no notes.
    */
   retryStep?: string | null;
+  awaitingSplit?: boolean;
 }
 
 function stripMarkdown(text: string): string {
@@ -103,6 +104,7 @@ export default function NoteListItem({
   noteFilesEnabled,
   onRetryPipeline,
   retryStep,
+  awaitingSplit = false,
 }: NoteListItemProps) {
   const { t } = useTranslation();
   const preview = stripMarkdown(note.content);
@@ -315,6 +317,11 @@ export default function NoteListItem({
         {preview && (
           <p className="text-xs text-muted-foreground/80 dark:text-muted-foreground/40 line-clamp-1 mt-0.5">
             {preview}
+          </p>
+        )}
+        {awaitingSplit && (
+          <p className="text-xs text-blue-500/80 line-clamp-1 mt-0.5">
+            {t("notes.list.awaitingSplit")}
           </p>
         )}
       </div>
