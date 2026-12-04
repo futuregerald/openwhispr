@@ -2147,13 +2147,13 @@ test("a database without getUserContext degrades to no context, not a crash", as
 // did. That closed a 151-byte under-measurement on its own, and it is what makes
 // the block's cost visible to the check at all.
 test("a context that will not fit makes the debrief drop it, not skip", async () => {
-  // contextSize 12000 -> a 7,200-token budget against a ~7,030-token section
+  // contextSize 12220 -> a 7,332-token budget against a ~7,162-token section
   // prompt: the debrief fits, a 377-token block does not.
   const mocks = withUserContext(debriefMocks(WORDY_DEBRIEF_SEGMENTS), "x".repeat(1200));
   const calls = debriefInference(mocks);
 
   await runDebriefNotes(mocks, {
-    resolveModelContext: async () => ({ contextSize: 12000, isGpuBackend: true }),
+    resolveModelContext: async () => ({ contextSize: 12220, isGpuBackend: true }),
   });
 
   const kindCall = calls.find((c) => isKindPrompt(c.text));
@@ -2166,7 +2166,7 @@ test("a context that will not fit makes the debrief drop it, not skip", async ()
 });
 
 test("the debrief's fit check charges for its own system prompt", async () => {
-  // A budget of 7,068 tokens sits inside the 42-token window the system prompt
+  // A budget of 7,200 tokens sits inside the 42-token window the system prompt
   // occupies: the section prompt alone fits, the real largest prompt does not.
   // Without that term the debrief clears a check it should fail, then has all
   // nineteen calls refused.
@@ -2174,7 +2174,7 @@ test("the debrief's fit check charges for its own system prompt", async () => {
   const calls = debriefInference(mocks);
 
   await runDebriefNotes(mocks, {
-    resolveModelContext: async () => ({ contextSize: 11780, isGpuBackend: true }),
+    resolveModelContext: async () => ({ contextSize: 12000, isGpuBackend: true }),
   });
 
   assert.ok(
@@ -2204,18 +2204,18 @@ test("the debrief carries the context in its system prompt when it fits", async 
 // reserve everything the gate three lines later charges for; when it reserved
 // only the section prompt there was a band, as wide as the system prompt (42
 // tokens), where the block was admitted and the gate then rejected the run.
-// contextSize 12380 sits inside that band for this transcript.
+// contextSize 12600 sits inside that band for this transcript.
 test("a user context never turns a debrief that would run into one that is skipped", async () => {
   const withContext = withUserContext(debriefMocks(WORDY_DEBRIEF_SEGMENTS), "x".repeat(1200));
   const withContextCalls = debriefInference(withContext);
   await runDebriefNotes(withContext, {
-    resolveModelContext: async () => ({ contextSize: 12380, isGpuBackend: true }),
+    resolveModelContext: async () => ({ contextSize: 12600, isGpuBackend: true }),
   });
 
   const without = debriefMocks(WORDY_DEBRIEF_SEGMENTS);
   const withoutCalls = debriefInference(without);
   await runDebriefNotes(without, {
-    resolveModelContext: async () => ({ contextSize: 12380, isGpuBackend: true }),
+    resolveModelContext: async () => ({ contextSize: 12600, isGpuBackend: true }),
   });
 
   assert.ok(

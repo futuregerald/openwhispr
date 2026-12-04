@@ -2667,7 +2667,7 @@
       "namePlaceholder": "例如，冲刺回顾",
       "templateLabel": "笔记模板",
       "templatePlaceholder": "AI应如何组织会议笔记的说明...",
-      "actionItemsNote": "如果您的模板未提及，将自动包含行动事项部分。",
+      "actionItemsNote": "行动事项会自动汇总到单独的部分，您无需在模板中另行要求。",
       "cancel": "取消",
       "save": "保存",
       "saving": "保存中..."

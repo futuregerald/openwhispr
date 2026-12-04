@@ -91,6 +91,10 @@ const SECTION_PROMPT_TAIL = `Rules:
 - Leave out anything that has nothing to report; never write sentences like "there were no unasked questions".
 - A commitment belongs to the person who said they would do it ("I'll send you..." belongs to the speaker).
 - Plain, direct language. No filler. No tables, horizontal rules or block quotes.
+- Short paragraphs, three sentences at most. Prefer bullets for more than two parallel points; one idea per bullet.
+- Bold the subject of a bullet where it helps: "- **Hiring:** ...".
+- Quote only the few words that carry the point (at most 15); otherwise paraphrase without quotation marks. Never quote the same line twice within this section.
+- Put a citation at the end of the sentence it supports, one [mm:ss] per bracket: "[12:04] [18:30]", never "[12:04, 18:30]".
 `;
 
 const KIND_PROMPT_TEMPLATE = TRANSCRIPT_BLOCK + KIND_PROMPT_TAIL;
@@ -98,6 +102,12 @@ const PROBE_PROMPT_TEMPLATE = `${TRANSCRIPT_BLOCK}{{instruction}}\n\n${PROBE_PRO
 const SECTION_PROMPT_TEMPLATE = `${TRANSCRIPT_BLOCK}${ANALYSIS_BLOCK}{{instruction}}\n\n${SECTION_PROMPT_TAIL}`;
 
 const TOPICS_MY_READ_SENTENCE = `Then a line starting **My read:** with your honest interpretation, including anything missing such as an outcome that was never stated (OUTCOMES).`;
+
+const PER_TOPIC_SUBSECTION_SENTENCE = `One ### subsection per distinct topic, most important first.`;
+
+const TOPICS_POINT_REQUIREMENTS = `For each point, name who said it and give one [mm:ss] timestamp; note decisions made (or None) and what is still open.`;
+
+const NO_ACTION_ITEMS_SENTENCE = `Do not write an action items or next steps list here; a later section covers them.`;
 
 const GENERIC_TOPICS_INSTRUCTION = `One ### subsection per distinct topic, most important first. For each: what was said, with names and [mm:ss] timestamps; decisions made (or None); what is still open; ${TOPICS_MY_READ_SENTENCE[0].toLowerCase()}${TOPICS_MY_READ_SENTENCE.slice(1)}`;
 
@@ -182,7 +192,7 @@ const SECTIONS = [
   {
     name: "tldr",
     heading: "## TL;DR",
-    instruction: `3-5 bullets for someone who reads nothing else. Bold topic first, then what happened and why it matters to you. Draw on TAKEAWAY, UNASKED, VERDICT, RISKS and WHY NOW. Put anything time-sensitive last, marked **[Urgent]**.`,
+    instruction: `3-5 bullets for someone who reads nothing else. Bold topic first, then what happened and why it matters to you. Draw on TAKEAWAY, UNASKED, VERDICT, RISKS and WHY NOW. Put anything time-sensitive last, marked **[Urgent]**. Cite [mm:ss]; do not quote.`,
     maxTokens: 500,
     temperature: SECTION_TEMPERATURE,
   },
@@ -234,7 +244,7 @@ Then one line starting **Lean:** with your lean and what would change it (VERDIC
   {
     name: "recommendations",
     heading: "## Recommendations",
-    instruction: `At most 3 numbered, concrete next steps for you, each with a timeframe (today, this week, before the next conversation). Base them on the most important gaps and risks.`,
+    instruction: `At most 3 numbered, concrete next steps for you, each with a timeframe (today, this week, before the next conversation). Base them on the most important gaps and risks. Cite [mm:ss]; do not quote.`,
     maxTokens: 500,
     temperature: SECTION_TEMPERATURE,
   },
@@ -287,7 +297,13 @@ function buildSectionPrompt(transcript, analysis, instruction, recorderLabel) {
 function topicsInstruction(meetingTypeTemplate) {
   const template = String(meetingTypeTemplate ?? "").trim();
   if (!template) return GENERIC_TOPICS_INSTRUCTION;
-  return `${template}\n\n${TOPICS_MY_READ_SENTENCE}`;
+  const requirements = [
+    template.includes("###") ? null : PER_TOPIC_SUBSECTION_SENTENCE,
+    TOPICS_POINT_REQUIREMENTS,
+    TOPICS_MY_READ_SENTENCE,
+    NO_ACTION_ITEMS_SENTENCE,
+  ].filter(Boolean);
+  return `${template}\n\n${requirements.join(" ")}`;
 }
 
 const segmentSeconds = (segment) => Math.max(0, Math.floor(Number(segment?.timestamp) || 0));

@@ -2667,7 +2667,7 @@
       "namePlaceholder": "ex., Retrospectiva de Sprint",
       "templateLabel": "Modelo de notas",
       "templatePlaceholder": "Instruções sobre como a IA deve estruturar as notas da reunião...",
-      "actionItemsNote": "Uma seção de Itens de Ação é incluída automaticamente se o seu modelo não a mencionar.",
+      "actionItemsNote": "Os itens de ação são reunidos automaticamente em uma seção própria, então não é preciso pedi-los.",
       "cancel": "Cancelar",
       "save": "Salvar",
       "saving": "Salvando..."

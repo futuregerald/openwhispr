@@ -1008,7 +1008,14 @@ class DatabaseManager {
 
       // Seed built-in meeting types
       const { seedMeetingTypes } = require("./meetingTypesData");
-      seedMeetingTypes(this.db);
+      const upgradedMeetingTypes = seedMeetingTypes(this.db);
+      if (upgradedMeetingTypes > 0) {
+        debugLogger.info(
+          "Upgraded built-in meeting types",
+          { count: upgradedMeetingTypes },
+          "database"
+        );
+      }
 
       return true;
     } catch (error) {

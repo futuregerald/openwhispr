@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.41.0] - 2026-11-22
+
+### Changed
+
+- Generated meeting notes are easier to read. Headings stand out from the text,
+  paragraphs and list items have room between them, and long lines no longer
+  run the full width of the window.
+- Timestamps in generated notes, such as [23:33], show as small muted tags
+  instead of plain text.
+- Notes are written in shorter paragraphs and bullet lists, quote only the few
+  words that matter, and stop repeating the same long quote. The TL;DR and
+  Recommendations cite timestamps instead of quoting.
+- The built-in meeting types (Standup, 1:1, Customer Call and the rest) now use
+  the current templates. Older installs had kept the original templates from
+  their first launch.
+
+### Fixed
+
+- Action items appear once, in their own section. Some notes had a second list
+  run together on one line inside Topics ("Action Items: [ ] … [ ] …"). If a
+  model still writes one, it is turned into a proper checklist.
+- A meeting type you create no longer gets "End with an Action Items section"
+  added to its template.
+
 ## [1.40.0] - 2026-11-13
 
 ### Added

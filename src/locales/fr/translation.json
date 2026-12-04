@@ -2667,7 +2667,7 @@
       "namePlaceholder": "ex., Rétrospective de Sprint",
       "templateLabel": "Modèle de notes",
       "templatePlaceholder": "Instructions sur la façon dont l'IA doit structurer les notes de réunion...",
-      "actionItemsNote": "Une section Actions à suivre est automatiquement incluse si votre modèle ne la mentionne pas.",
+      "actionItemsNote": "Les actions à suivre sont rassemblées automatiquement dans leur propre section, inutile de les demander.",
       "cancel": "Annuler",
       "save": "Enregistrer",
       "saving": "Enregistrement..."
