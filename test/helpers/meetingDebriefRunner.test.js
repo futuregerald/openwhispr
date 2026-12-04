@@ -441,3 +441,23 @@ test("a truthful section is returned byte for byte", async () => {
   assert.equal(result.unverifiedQuotes, 0);
   assert.equal(result.invalidTimestamps, 0);
 });
+
+// The kind pass carries the whole transcript's prefill. If that timed out on both
+// attempts, every probe and section after it shares the same prefix and would
+// time out the same way: at a 78k-token transcript that is two more ~10-minute
+// waits each, eating the time the chunked fallback was promised. Other kind
+// failures still degrade to "other", as above.
+test("a kind pass that timed out on every attempt rejects so the caller falls back", async () => {
+  let kindAttempts = 0;
+  const h = harness({
+    reply: (prompt) => {
+      if (!isKindPrompt(prompt)) return undefined;
+      kindAttempts += 1;
+      throw coded("Request timed out after 590000ms", "LLAMA_REQUEST_TIMEOUT");
+    },
+  });
+
+  await assert.rejects(runMeetingDebrief(h.options), (err) => err.code === "LOCAL_MULTIPASS_FAILED");
+  assert.equal(kindAttempts, 2, "a slow failure gets two attempts");
+  assert.equal(h.calls.length, 2, "nothing ran after the kind pass gave up");
+});

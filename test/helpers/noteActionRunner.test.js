@@ -546,3 +546,24 @@ test("a speaker cannot forge a user-context block in a note action", async () =>
   assert.match(h.calls[0].prompt, /\[marker removed\]/);
   assert.match(h.calls[0].opts.systemPrompt, /Molly is the PM\./, "the real block still lands");
 });
+
+// At ctx 131072 the input budget is 78,643 tokens, so a two-hour transcript would
+// go out as one request with a 300 s timeout: one ~4-minute prefill on a busy
+// machine, with nothing to fall back to. One call never carries more than a chunk.
+test("a large context never sends more than a chunk's worth in one call", async () => {
+  const h = harness({ contextSize: 131072, segments: manySegments(400, 400) });
+  const result = await runNoteAction(h.options);
+
+  assert.ok(result.passes > 1, "a ~45k-token transcript went out as a single call");
+  for (const call of h.calls) {
+    assert.ok(call.prompt.length / 3.6 <= 32768 + 512, "a call exceeded the chunk cap");
+  }
+});
+
+test("a small context keeps the single call it makes today", async () => {
+  const h = harness({ contextSize: 32768, segments: manySegments(20, 400) });
+  const result = await runNoteAction(h.options);
+
+  assert.equal(result.passes, 1);
+  assert.equal(h.calls.length, 1);
+});

@@ -3267,3 +3267,122 @@ test("a transcript rewritten while retranscribe runs is kept as it is", async ()
 
   assert.equal(mocks.rows.get(1).transcript, edited);
 });
+
+// ── Debrief timing for long transcripts (1.42.0) ────────────────────────────
+//
+// At ctx 131072 the debrief's first call prefilled 63,309 tokens in 237 s on the
+// user's machine (267 tok/s) and the whole 17-call debrief took 516 s, against a
+// 300 s request timeout and a 10-minute deadline. Both are scaled with the
+// prompt, at a conservative 200 tok/s, and the deadline is capped so the chunked
+// fallback always keeps 10 minutes.
+const { debriefTiming } = require("../../src/helpers/postCallPipelineManager.js");
+
+test("a short transcript keeps the default timeout and a near-default deadline", () => {
+  const timing = debriefTiming(2000);
+  assert.equal(timing.requestTimeoutMs, 300000);
+  assert.equal(timing.deadlineMs, 600000 + Math.round(1.5 * (2000 / 200) * 1000));
+  assert.equal(timing.affordable, true);
+});
+
+test("note 157's transcript gets a timeout and deadline it can finish inside", () => {
+  const timing = debriefTiming(67877);
+  const prefillMs = (67877 / 200) * 1000;
+  assert.equal(timing.requestTimeoutMs, Math.round(1.5 * prefillMs));
+  assert.ok(timing.requestTimeoutMs > 237000 * 1.5, "must clear the measured prefill with margin");
+  assert.equal(timing.deadlineMs, 600000 + Math.round(1.5 * prefillMs));
+  assert.ok(timing.deadlineMs > 516000, "must clear the measured 516 s debrief");
+  assert.equal(timing.affordable, true);
+});
+
+test("the largest prompt a 131072 context admits is still attempted", () => {
+  const timing = debriefTiming(Math.floor(131072 * 0.6));
+  assert.equal(timing.affordable, true);
+  assert.ok(timing.deadlineMs <= 20 * 60 * 1000, "10 minutes must remain for the chunked path");
+});
+
+test("a prompt whose prefill would eat the chunked path's reserve is not attempted", () => {
+  const timing = debriefTiming(200000);
+  assert.equal(timing.affordable, false);
+});
+
+test("a long transcript's debrief calls carry the scaled request timeout", async () => {
+  const mocks = debriefMocks(WORDY_DEBRIEF_SEGMENTS);
+  const calls = debriefInference(mocks);
+
+  await runDebriefNotes(mocks);
+
+  const debriefCalls = calls.filter((c) => !isChunkedPrompt(c));
+  assert.ok(debriefCalls.length >= 18);
+  for (const call of debriefCalls) {
+    assert.ok(call.opts.requestTimeoutMs >= 300000, "a debrief call lost its timeout");
+  }
+});
+
+test("the debrief survives past ten minutes when its prefill estimate earns the time", async () => {
+  const LONG_SEGMENTS = Array.from({ length: 400 }, (_, i) => ({
+    speaker: i % 2 === 0 ? "you" : "speaker_0",
+    source: i % 2 === 0 ? "mic" : "system",
+    timestamp: i * 40,
+    text: `Turn ${i}: we went through the rollout plan, the budget, and what is still outstanding for March.`,
+  }));
+  const mocks = debriefMocks(LONG_SEGMENTS);
+  const realNow = Date.now;
+  let offsetMs = 0;
+  const calls = debriefInference(mocks, {
+    onCall: (text) => {
+      if (isKindPrompt(text)) offsetMs = 11 * 60 * 1000;
+    },
+  });
+  Date.now = () => realNow() + offsetMs;
+  try {
+    await runDebriefNotes(mocks, {
+      resolveModelContext: async () => ({ contextSize: 131072, isGpuBackend: true }),
+    });
+  } finally {
+    Date.now = realNow;
+  }
+
+  assert.ok(calls.some((c) => isKindPrompt(c.text)), "the debrief never started");
+  assert.ok(
+    !calls.some(isChunkedPrompt),
+    "an 11-minute first call hit the old 10-minute deadline and fell back"
+  );
+  assert.match(enhancedWrites(mocks)[0].enhanced_content, /^## TL;DR/);
+});
+
+test("a debrief that failed late still leaves the chunked path its ten minutes", async () => {
+  const mocks = debriefMocks(DEBRIEF_SEGMENTS);
+  const realNow = Date.now;
+  let offsetMs = 0;
+  debriefInference(mocks, {
+    onCall: (text) => {
+      if (!isKindPrompt(text)) return;
+      offsetMs = 28 * 60 * 1000;
+      const err = new Error("Local inference kept failing: timed out");
+      err.code = "LOCAL_MULTIPASS_FAILED";
+      throw err;
+    },
+  });
+
+  const { PostCallPipelineManager } = await import("../../src/helpers/postCallPipelineManager.js");
+  process.env.NOTE_FORMATTING_PROVIDER = "local";
+  process.env.NOTE_FORMATTING_MODEL = "gemma-4-e4b";
+  const manager = buildManager(PostCallPipelineManager, mocks, {
+    resolveModelContext: async () => ({ contextSize: 32768, isGpuBackend: true }),
+  });
+  let fallbackDeadlineMs = null;
+  manager._generateNotesInPasses = async ({ deadlineMs }) => {
+    fallbackDeadlineMs = deadlineMs;
+    return "## Summary\nchunked notes";
+  };
+  Date.now = () => realNow() + offsetMs;
+  try {
+    await manager.runSingleStep(1, "notes");
+  } finally {
+    Date.now = realNow;
+    delete process.env.NOTE_FORMATTING_PROVIDER;
+    delete process.env.NOTE_FORMATTING_MODEL;
+  }
+
+  assert.ok(fallbackDeadlineMs >= 10 * 60 * 1000, `the fallback got ${fallbackDeadlineMs} ms`);
+});

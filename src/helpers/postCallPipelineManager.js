@@ -30,7 +30,7 @@ const {
   resolveRecorderLabel,
   topicsInstruction,
 } = require("./meetingDebriefPrompts");
-const { runMeetingDebrief } = require("./meetingDebriefRunner");
+const { runMeetingDebrief, DEBRIEF_DEFAULT_DEADLINE_MS } = require("./meetingDebriefRunner");
 
 const STEP_ORDER = ["retranscribe", "splitCalls", "classify", "title", "notes"];
 
@@ -196,7 +196,21 @@ const DEBRIEF_PROPAGATED_ERROR_CODES = new Set(["LOCAL_INFERENCE_ABORTED"]);
 // One budget for the notes step as a whole, so attempting the debrief first can
 // never add to the worst case the chunked path already had on its own.
 const NOTES_TOTAL_BUDGET_MS = 30 * 60 * 1000;
-const NOTES_MIN_FALLBACK_BUDGET_MS = 60 * 1000;
+const NOTES_CHUNKED_RESERVE_MS = 10 * 60 * 1000;
+const DEBRIEF_PREFILL_TOKENS_PER_SECOND = 200;
+const DEBRIEF_TIME_MARGIN = 1.5;
+const DEBRIEF_MIN_REQUEST_TIMEOUT_MS = 5 * 60 * 1000;
+
+function debriefTiming(largestPromptTokens) {
+  const prefillMs = (largestPromptTokens / DEBRIEF_PREFILL_TOKENS_PER_SECOND) * 1000;
+  const allowanceMs = Math.round(DEBRIEF_TIME_MARGIN * prefillMs);
+  const deadlineMs = DEBRIEF_DEFAULT_DEADLINE_MS + allowanceMs;
+  return {
+    requestTimeoutMs: Math.max(DEBRIEF_MIN_REQUEST_TIMEOUT_MS, allowanceMs),
+    deadlineMs,
+    affordable: deadlineMs <= NOTES_TOTAL_BUDGET_MS - NOTES_CHUNKED_RESERVE_MS,
+  };
+}
 
 // `maxTokens` counts real model tokens; `estimatePromptTokens` divides characters
 // by 3.6. Measured over 39 real probe answers, this model emits up to 4.67
@@ -1023,7 +1037,7 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
       // so trying the better notes first can never make the worst case worse than
       // it was before this existed.
       const remainingMs = Math.max(
-        NOTES_MIN_FALLBACK_BUDGET_MS,
+        NOTES_CHUNKED_RESERVE_MS,
         NOTES_TOTAL_BUDGET_MS - (Date.now() - startedAt)
       );
       return this._generateNotesInPasses({
@@ -1118,10 +1132,26 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
       return null;
     }
 
+    const timing = debriefTiming(largestPromptTokens);
+    if (!timing.affordable) {
+      debugLogger.notice(
+        "Pipeline: debrief skipped, its first prefill would leave the chunked path too little time",
+        { noteId, largestPromptTokens, deadlineMs: timing.deadlineMs, contextSize },
+        "meeting"
+      );
+      return null;
+    }
+
     let reportedSubStage = null;
     try {
       const result = await runMeetingDebrief({
-        infer: (prompt, options) => this._inference.processText(prompt, { ...config, ...options }),
+        infer: (prompt, options) =>
+          this._inference.processText(prompt, {
+            ...config,
+            ...options,
+            requestTimeoutMs: timing.requestTimeoutMs,
+          }),
+        deadlineMs: timing.deadlineMs,
         segments,
         meetingTypeTemplate,
         userContextBlock: contextBlock,
@@ -1144,6 +1174,9 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
           unverifiedQuotes: result.unverifiedQuotes,
           invalidTimestamps: result.invalidTimestamps,
           contextSize,
+          largestPromptTokens,
+          requestTimeoutMs: timing.requestTimeoutMs,
+          deadlineMs: timing.deadlineMs,
         },
         "meeting"
       );
@@ -1300,4 +1333,5 @@ module.exports = {
   isSliceOfSharedRecording,
   localizedTitlePlaceholders,
   DEBRIEF_PROPAGATED_ERROR_CODES,
+  debriefTiming,
 };

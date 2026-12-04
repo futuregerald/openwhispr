@@ -13,7 +13,15 @@ class MainProcessInference {
 
   async processText(
     text,
-    { provider, model, systemPrompt, temperature = 0.3, maxTokens, priority = "batch" }
+    {
+      provider,
+      model,
+      systemPrompt,
+      temperature = 0.3,
+      maxTokens,
+      priority = "batch",
+      requestTimeoutMs,
+    }
   ) {
     const resolved = MainProcessInference.resolveProvider(provider, model);
     const handler = this._providers[resolved];
@@ -24,7 +32,14 @@ class MainProcessInference {
           `Set this in Settings > AI Models > Note Formatting.`
       );
     }
-    return handler.call(this, text, { model, systemPrompt, temperature, maxTokens, priority });
+    return handler.call(this, text, {
+      model,
+      systemPrompt,
+      temperature,
+      maxTokens,
+      priority,
+      requestTimeoutMs,
+    });
   }
 
   /**
@@ -50,12 +65,13 @@ class MainProcessInference {
     };
   }
 
-  async _callLocal(text, { model, systemPrompt, temperature, maxTokens, priority }) {
+  async _callLocal(text, { model, systemPrompt, temperature, maxTokens, priority, requestTimeoutMs }) {
     const LocalReasoningService = require("../services/localReasoningBridge").default;
     return LocalReasoningService.processText(text, model, {
       systemPrompt,
       temperature,
       maxTokens,
+      requestTimeoutMs,
       // The post-call pipeline is background work; it must never preempt the
       // dictation the user is waiting on.
       priority: priority || "batch",

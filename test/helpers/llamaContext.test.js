@@ -37,6 +37,9 @@ function writeGguf(filePath, spec) {
     valueLengthSwa,
     slidingWindow,
     swaLayerCount,
+    sharedKvLayers,
+    sharedKvAfterPattern = false,
+    patternLength = blockCount,
   } = spec;
   const chunks = [];
   const u32 = (n) => {
@@ -91,11 +94,17 @@ function writeGguf(filePath, spec) {
     if (value !== undefined) entries.push(kvU32(key, value));
   }
 
+  const sharedEntry =
+    sharedKvLayers === undefined ? [] : [kvU32("test.attention.shared_kv_layers", sharedKvLayers)];
+  if (!sharedKvAfterPattern) entries.push(...sharedEntry);
+
   if (swaLayerCount !== undefined) {
     // Gemma's real pattern: every sixth layer is global, the rest slide.
-    const pattern = Array.from({ length: blockCount }, (_, i) => i % 6 !== 5);
+    const pattern = Array.from({ length: patternLength }, (_, i) => i % 6 !== 5);
     entries.push(kvBoolArray("test.attention.sliding_window_pattern", pattern));
   }
+
+  if (sharedKvAfterPattern) entries.push(...sharedEntry);
 
   // Everything the reader wants precedes the tokenizer block in a real file.
   entries.push(kvU32("tokenizer.ggml.bos_token_id", 2));
@@ -231,10 +240,14 @@ test("the incident case: 24GB total but 3.7GB available does not resolve 32768",
   // The exact numbers from the 2026-08-12 stall. 1.16.0 resolved 32768 here and
   // reserved 3.5GB of KV on a machine with 3.7GB left, which put it into swap.
   const gguf = { contextLength: 131072, blockCount: 42, headCountKv: 2, embeddingLength: 2560, headCount: 8 };
+  // 1.16.0 resolved 32768 here. Since 1.42.0 the compute buffers are priced too
+  // (~0.2 GB at this size), which puts this dense fixture just over its 3.6 GB
+  // ceiling at 32768, so the unbounded answer is now 16384. The comparison below
+  // is what this test protects.
   const before = resolveContextSize({
     gguf, totalMemBytes: 25769803776, modelFileBytes: 5405168384,
   });
-  assert.equal(before.contextSize, 32768, "guard: this is what shipped and stalled");
+  assert.equal(before.contextSize, 16384, "guard: the unbounded answer for this fixture");
 
   const after = resolveContextSize({
     gguf, totalMemBytes: 25769803776, modelFileBytes: 5405168384,
@@ -315,8 +328,9 @@ test("the SWA split is read out of a real GGUF header", () => {
 
 test("KV cache size tracks what llama.cpp actually allocates", () => {
   // Pinned to this formula's own values, each with a >= measured floor so the
-  // estimate can never drift under reality.
-  const expected = { 4096: 392 * MIB, 32768: 1176 * MIB, 131072: 3864 * MIB };
+  // estimate can never drift under reality. The sliding cache holds 2560 cells,
+  // n_swa x n_seq + n_ubatch = 512 x 4 + 512, as the server logs it.
+  const expected = { 4096: 287 * MIB, 32768: 1071 * MIB, 131072: 3759 * MIB };
 
   for (const ctx of [4096, 32768, 131072]) {
     const bytes = kvCacheBytes(GEMMA_SWA, ctx);
@@ -378,7 +392,11 @@ test("a header with none of the SWA keys resolves exactly as it does today", () 
     modelFileBytes: 5405168384,
   });
 
-  assert.equal(before.contextSize, 32768, "no SWA keys: unchanged from 1.16.1");
+  assert.equal(
+    before.contextSize,
+    16384,
+    "no SWA keys: 32768 until 1.42.0 priced the compute buffers that grow with the context"
+  );
   assert.equal(kvBytesPerToken(GEMMA), 42 * 2 * 640 * 2, "falls back to embedding/head_count");
 });
 
@@ -746,4 +764,206 @@ test("floorApplied says which of the three inputs decided the budget", () => {
   });
 
   assert.equal(roomy.floorApplied, false, "a roomy machine is decided by a memory bound");
+});
+
+// ── Shared KV layers and the quantised cache (1.42.0) ───────────────────────
+//
+// Measured with the bundled llama-server (b9763) at -lv 4 against the real
+// google_gemma-4-E4B-it-Q4_K_M.gguf and the app's own flags. The header carries
+// gemma4.attention.shared_kv_layers = 18, so only the first 24 of 42 layers own a
+// cache: 4 global, 20 sliding. Totals are KV plus the Metal and CPU compute
+// buffers, all of which grow with --ctx-size.
+//
+//   ctk    ctx      global KV  SWA KV   compute (Metal + CPU)   total MiB
+//   q8_0   32768      272      53.12    131.8 + 66.8             523.7
+//   q8_0   65536      544      53.12    163.8 + 98.8             859.7
+//   q8_0   131072    1088      53.12    227.8 + 162.8           1531.7
+//   f16    32768      512     100       142.9 + 65.52            820.4
+//   f16    65536     1024     100       174.9 + 97.52           1396.4
+//   f16    131072    2048     100       238.9 + 161.52          2548.4
+//
+// The app priced all of this at 2.3-3.3x, which is why 59 of 61 logged starts
+// gave Gemma 32768 and every call longer than ~90 minutes skipped the debrief.
+
+const { computeBufferBytes } = require("../../src/helpers/ggufMetadata");
+
+const GEMMA_FILE_BYTES = 5405168384;
+const GEMMA_REAL = { ...GEMMA_SWA, swaLayerCount: 20, kvLayerCount: 24 };
+const MEASURED_TOTAL_MIB = {
+  q8_0: { 32768: 523.7, 65536: 859.7, 131072: 1531.7 },
+  f16: { 32768: 820.4, 65536: 1396.4, 131072: 2548.4 },
+};
+const LOGGED_MACHINE = {
+  totalMemBytes: 25769803776,
+  modelFileBytes: GEMMA_FILE_BYTES,
+  availableMemBytes: 4.5 * 1000 ** 3,
+};
+
+const pricedTotal = (gguf, ctx, cacheType) =>
+  kvCacheBytes(gguf, ctx, { cacheType }) + computeBufferBytes(ctx, { cacheType });
+
+test("shared KV layers are read out of the header and exclude their cache", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ow-gguf-shared-"));
+  for (const sharedKvAfterPattern of [false, true]) {
+    const file = path.join(dir, `model-${sharedKvAfterPattern}.gguf`);
+    writeGguf(file, { ...GEMMA_SWA, sharedKvLayers: 18, sharedKvAfterPattern });
+
+    const meta = readGgufMetadata(file);
+
+    assert.equal(meta.kvLayerCount, 24, `after pattern: ${sharedKvAfterPattern}`);
+    assert.equal(meta.swaLayerCount, 20, "the pattern applies to the 24 layers that own a cache");
+  }
+});
+
+test("a header without shared KV layers reads exactly as before", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ow-gguf-noshared-"));
+  const file = path.join(dir, "model.gguf");
+  writeGguf(file, GEMMA_SWA);
+
+  const meta = readGgufMetadata(file);
+
+  assert.equal(meta.kvLayerCount, undefined);
+  assert.equal(meta.swaLayerCount, 35);
+});
+
+test("an implausible shared-layer count is distrusted, pricing every layer", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ow-gguf-badshared-"));
+  for (const sharedKvLayers of [42, 50, -3]) {
+    const file = path.join(dir, `model-${sharedKvLayers}.gguf`);
+    writeGguf(file, { ...GEMMA_SWA, sharedKvLayers });
+
+    const meta = readGgufMetadata(file);
+
+    assert.ok(meta, `${sharedKvLayers}: a bad optional key must not make the model unreadable`);
+    assert.equal(meta.kvLayerCount, undefined, `${sharedKvLayers} was trusted`);
+    assert.equal(meta.swaLayerCount, 35);
+  }
+
+  for (const kvLayerCount of [0, -1, 43, 24.5, NaN]) {
+    assert.equal(
+      kvCacheBytes({ ...GEMMA_REAL, kvLayerCount, swaLayerCount: 35 }, 32768),
+      kvCacheBytes({ ...GEMMA_SWA }, 32768),
+      `kvLayerCount ${kvLayerCount} must price as no sharing`
+    );
+  }
+});
+
+test("a pattern shorter than the cached layers prices the rest as global", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ow-gguf-shortpat-"));
+  const file = path.join(dir, "model.gguf");
+  writeGguf(file, { ...GEMMA_SWA, sharedKvLayers: 18, patternLength: 12 });
+
+  const meta = readGgufMetadata(file);
+
+  assert.equal(meta.kvLayerCount, 24);
+  assert.equal(meta.swaLayerCount, 10, "only the 12 pattern entries can claim to slide");
+  assert.ok(kvCacheBytes(meta, 32768) > kvCacheBytes(GEMMA_REAL, 32768));
+});
+
+test("the priced cache matches what the server allocates, never under it", () => {
+  for (const cacheType of ["q8_0", "f16"]) {
+    for (const ctx of [32768, 65536, 131072]) {
+      const measured = MEASURED_TOTAL_MIB[cacheType][ctx] * MIB;
+      const priced = pricedTotal(GEMMA_REAL, ctx, cacheType);
+      assert.ok(priced >= measured, `${cacheType}@${ctx}: ${priced / MIB} MiB under ${measured / MIB}`);
+      assert.ok(priced <= measured * 1.02, `${cacheType}@${ctx}: ${priced / MIB} MiB over by >2%`);
+    }
+  }
+});
+
+test("f16 stays the default price, so every caller that does not opt in is unchanged", () => {
+  for (const ctx of [4096, 32768, 131072]) {
+    assert.equal(kvCacheBytes(GEMMA_REAL, ctx), kvCacheBytes(GEMMA_REAL, ctx, { cacheType: "f16" }));
+    assert.equal(computeBufferBytes(ctx), computeBufferBytes(ctx, { cacheType: "f16" }));
+  }
+  assert.equal(kvBytesPerToken(GEMMA_REAL), kvBytesPerToken(GEMMA_REAL, { cacheType: "f16" }));
+  assert.equal(kvBytesPerToken(GEMMA_REAL, { cacheType: "q8_0" }), 8704);
+});
+
+test("an unknown cache type is priced as f16, never cheaper", () => {
+  for (const cacheType of ["q4_0", "", undefined, null]) {
+    assert.equal(
+      kvCacheBytes(GEMMA_REAL, 32768, { cacheType }),
+      kvCacheBytes(GEMMA_REAL, 32768, { cacheType: "f16" }),
+      String(cacheType)
+    );
+  }
+});
+
+test("the logged machine gets Gemma's full trained context at q8_0", () => {
+  const q8 = resolveContextSize({ gguf: GEMMA_REAL, ...LOGGED_MACHINE, cacheType: "q8_0" });
+
+  assert.equal(q8.contextSize, 131072);
+  assert.equal(q8.floorApplied, true, "the policy that decided before still decides");
+  assert.ok(q8.estimatedKvBytes <= q8.kvBudgetBytes);
+  assert.ok(
+    q8.kvBudgetBytes - q8.estimatedKvBytes < 20 * 1000 ** 2,
+    "131072 fits by ~15 MB; if this margin changes, re-measure before trusting it"
+  );
+});
+
+test("the same machine at f16 gets a smaller context, for the untuned fallback", () => {
+  const f16 = resolveContextSize({ gguf: GEMMA_REAL, ...LOGGED_MACHINE, cacheType: "f16" });
+  const q8 = resolveContextSize({ gguf: GEMMA_REAL, ...LOGGED_MACHINE, cacheType: "q8_0" });
+
+  assert.equal(f16.contextSize, 65536);
+  assert.ok(f16.contextSize < q8.contextSize);
+});
+
+test("the budget invariant holds for both cache types across machines", () => {
+  for (const cacheType of ["f16", "q8_0"]) {
+    for (const totalGib of [8, 16, 24, 64]) {
+      for (const probeShare of [0.05, 0.2, 0.6]) {
+        const totalMemBytes = totalGib * GIB;
+        const r = resolveContextSize({
+          gguf: GEMMA_REAL,
+          totalMemBytes,
+          modelFileBytes: GEMMA_FILE_BYTES,
+          availableMemBytes: totalMemBytes * probeShare,
+          cacheType,
+        });
+        if (r.source === "below-floor") continue;
+        assert.ok(
+          r.estimatedKvBytes <= r.kvBudgetBytes,
+          `${cacheType} ${totalGib}GiB @${probeShare}: ${r.estimatedKvBytes} over ${r.kvBudgetBytes}`
+        );
+        assert.equal(
+          r.estimatedKvBytes,
+          pricedTotal(GEMMA_REAL, r.contextSize, cacheType),
+          "the logged estimate is the full price the search compared"
+        );
+      }
+    }
+  }
+});
+
+// Without flash attention the server materialises the attention scores, and the
+// compute buffer grows ten times faster: measured on the same Gemma file with
+// -fa off and an f16 cache (b9763, -lv 4). KV 512 + SWA 150 + compute 661.01 +
+// 108.01 = 1431.0 MiB at 32768; 1024 + 150 + 1237.01 + 172.01 = 2583.0 at 65536.
+// The untuned retry exists because -fa may be unsupported, so it must be priced
+// this way, and so must every platform that never asks for flash attention.
+const MEASURED_NO_FLASH_F16_MIB = { 32768: 1431.0, 65536: 2583.0 };
+
+test("without flash attention the attention scores are priced too", () => {
+  for (const ctx of [32768, 65536]) {
+    const priced =
+      kvCacheBytes(GEMMA_REAL, ctx) +
+      computeBufferBytes(ctx, { flashAttention: false, headCount: GEMMA_REAL.headCount });
+    const measured = MEASURED_NO_FLASH_F16_MIB[ctx] * MIB;
+    assert.ok(priced >= measured, `@${ctx}: ${priced / MIB} MiB under ${measured / MIB}`);
+    assert.ok(priced <= measured * 1.02, `@${ctx}: ${priced / MIB} MiB over by >2%`);
+  }
+});
+
+test("the logged machine without flash attention keeps the 32768 it has today", () => {
+  const r = resolveContextSize({
+    gguf: GEMMA_REAL,
+    ...LOGGED_MACHINE,
+    cacheType: "f16",
+    flashAttention: false,
+  });
+
+  assert.equal(r.contextSize, 32768);
+  assert.ok(r.estimatedKvBytes <= r.kvBudgetBytes);
 });

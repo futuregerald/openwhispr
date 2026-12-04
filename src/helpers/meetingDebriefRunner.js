@@ -60,6 +60,10 @@ const rethrowIfFatal = (error) => {
   if (classifyInferenceError(error) === "fatal") throw error;
 };
 
+const exhaustedBySlowness = (error) =>
+  error?.code === "LOCAL_MULTIPASS_FAILED" &&
+  classifyInferenceError({ code: error.details?.cause, message: error.message }) === "slow";
+
 const instructionFor = (section, meetingTypeTemplate) =>
   section.name === TOPICS_SECTION ? topicsInstruction(meetingTypeTemplate) : section.instruction;
 
@@ -109,6 +113,7 @@ async function runMeetingDebrief({
     if (text) kind = text;
   } catch (error) {
     rethrowIfFatal(error);
+    if (exhaustedBySlowness(error)) throw error;
   }
   donePasses += 1;
 
@@ -182,4 +187,4 @@ async function runMeetingDebrief({
   };
 }
 
-module.exports = { runMeetingDebrief };
+module.exports = { runMeetingDebrief, DEBRIEF_DEFAULT_DEADLINE_MS: DEFAULT_DEADLINE_MS };
