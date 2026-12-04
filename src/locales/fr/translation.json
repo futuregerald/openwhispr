@@ -28,9 +28,7 @@
     },
     "pipeline": {
       "autoProcess": "Traitement automatique des réunions",
-      "autoProcessDescription": "Re-transcrire automatiquement, générer un titre et créer des notes après chaque réunion",
-      "autoRegenerateNotes": "Régénérer les notes automatiquement après le renommage des intervenants",
-      "autoRegenerateNotesDescription": "Régénère les notes d'une réunion 60 secondes après le dernier renommage d'un intervenant. Seules les notes générées par OpenWhispr sont remplacées ; ce que vous avez modifié à la main est conservé."
+      "autoProcessDescription": "Re-transcrire automatiquement, générer un titre et créer des notes après chaque réunion"
     },
     "meetingDetection": {
       "title": "Détection des réunions",

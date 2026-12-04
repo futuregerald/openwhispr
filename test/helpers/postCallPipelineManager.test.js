@@ -962,6 +962,8 @@ test("retranscribing clears the transcript origin instead of leaving a stale anc
   const { PostCallPipelineManager } = await import("../../src/helpers/postCallPipelineManager.js");
   const mocks = createMocks();
   const writes = [];
+  const reanchored = [];
+  mocks.databaseManager.reanchorSpeakerNames = (...args) => reanchored.push(args);
   mocks.databaseManager.updateNote = (id, updates) => {
     writes.push({ id, updates });
     return { success: true };
@@ -1011,6 +1013,9 @@ test("retranscribing clears the transcript origin instead of leaving a stale anc
     assert.ok(transcriptWrite, "retranscribe must have written a transcript");
     assert.equal(transcriptWrite.updates.transcript_origin_ms, null);
     assert.equal(transcriptWrite.updates.transcript_origin_source, "unanchored");
+    assert.equal(reanchored.length, 1);
+    assert.deepEqual(reanchored[0].slice(0, 1), [1]);
+    assert.equal(reanchored[0][2], transcriptWrite.updates.transcript);
   } finally {
     fs.existsSync = origExists;
     fs.readFileSync = origReadFile;
@@ -2471,37 +2476,148 @@ test("the manual path waives the check explicitly and writes unconditionally", a
   assert.equal(mocks.writes.filter((w) => w.enhanced_content !== undefined).length, 1);
 });
 
-// A rename landing while the model is generating is the most likely real timing:
-// the notes the pipeline is about to write were built from a transcript that no
-// longer exists. Nothing re-arms the debounce in that case, so the pipeline has
-// to notice for itself.
-test("notes generated from a transcript that moved on schedule a regeneration", async () => {
-  const { PostCallPipelineManager } = await import("../../src/helpers/postCallPipelineManager.js");
+// A rename landing while the model is generating is the most likely real timing.
+// The notes are written with the labels the model was shown; the name sync then
+// moves them to the new names, so the pipeline asks it to run and does not
+// spend a second model run on a change of name.
+function movedOnMocks(editTranscript) {
   const mocks = generatedHashMocks();
-  const renamedTranscript = JSON.stringify([
-    { text: "hello", speaker: "speaker_0", speakerName: "Molly", source: "system", timestamp: 0 },
-  ]);
   const original = mocks.databaseManager.getNote;
   let storedTranscript = original(1).transcript;
   mocks.databaseManager.getNote = (id) => ({ ...original(id), transcript: storedTranscript });
   mocks.inference.processText = async () => {
-    storedTranscript = renamedTranscript;
+    storedTranscript = JSON.stringify(editTranscript(JSON.parse(storedTranscript)));
     return GENERATED_NOTES;
   };
-  const scheduled = [];
+  mocks.records = [];
+  mocks.order = [];
+  mocks.databaseManager.setNoteSpeakerNames = (id, record) => {
+    mocks.order.push("record");
+    mocks.records.push(record);
+  };
+  const baseUpdate = mocks.databaseManager.updateNote;
+  mocks.databaseManager.updateNote = (id, updates) => {
+    if (updates.enhanced_content !== undefined) mocks.order.push("content");
+    return baseUpdate(id, updates);
+  };
+  mocks.syncRequests = [];
+  mocks.forgot = [];
+  mocks.sync = {
+    request: (id) => {
+      mocks.order.push("request");
+      mocks.syncRequests.push(id);
+    },
+    forgetBases: (id) => mocks.forgot.push(id),
+  };
+  return mocks;
+}
 
+async function runMovedOn(mocks) {
+  const { PostCallPipelineManager } = await import("../../src/helpers/postCallPipelineManager.js");
+  const scheduled = [];
   process.env.NOTE_FORMATTING_PROVIDER = "openai";
   process.env.NOTE_FORMATTING_MODEL = "gpt-5.5";
   try {
-    const manager = buildManager(PostCallPipelineManager, mocks);
+    const manager = buildManager(PostCallPipelineManager, mocks, {
+      speakerNameSync: mocks.sync,
+    });
     manager.setNotesRegenerationScheduler({ schedule: (id) => scheduled.push(id) });
     await manager.run(1, { fromStep: "notes" });
   } finally {
     delete process.env.NOTE_FORMATTING_PROVIDER;
     delete process.env.NOTE_FORMATTING_MODEL;
   }
+  return scheduled;
+}
 
-  assert.deepEqual(scheduled, [1], "the rename that landed mid-generation was dropped");
+test("a rename that lands mid-generation costs no second model run and is applied by the name sync", async () => {
+  const mocks = movedOnMocks((segments) => segments.map((s) => ({ ...s, speakerName: "Molly" })));
+  const scheduled = await runMovedOn(mocks);
+  assert.deepEqual(scheduled, [], "a change of name must not schedule a regeneration");
+  assert.deepEqual(mocks.syncRequests, [1]);
+  assert.deepEqual(mocks.order, ["content", "record", "request"]);
+  assert.deepEqual(
+    mocks.records[0].names.map((n) => n.label),
+    ["Speaker 1"],
+    "the record holds the labels the model was shown, not the ones renamed afterwards"
+  );
+  assert.deepEqual(mocks.forgot, [1]);
+});
+
+test("a text edit that lands mid-generation still schedules a regeneration", async () => {
+  const mocks = movedOnMocks((segments) => segments.map((s) => ({ ...s, text: "hello there" })));
+  const scheduled = await runMovedOn(mocks);
+  assert.deepEqual(scheduled, [1], "the edit that landed mid-generation was dropped");
+});
+
+test("a failing record write never fails the pipeline or skips the sync request", async () => {
+  const mocks = movedOnMocks((segments) => segments);
+  mocks.databaseManager.setNoteSpeakerNames = () => {
+    throw new Error("disk full");
+  };
+  await runMovedOn(mocks);
+  assert.deepEqual(mocks.syncRequests, [1]);
+  const statuses = mocks.events
+    .filter((e) => e.channel === "post-call-pipeline-status" && e.step === "pipeline")
+    .map((e) => e.status);
+  assert.ok(statuses.includes("complete"));
+});
+
+test("runSingleStep notes writes the record captured before the model ran", async () => {
+  const mocks = movedOnMocks((segments) => segments);
+  const { PostCallPipelineManager } = await import("../../src/helpers/postCallPipelineManager.js");
+  process.env.NOTE_FORMATTING_PROVIDER = "openai";
+  process.env.NOTE_FORMATTING_MODEL = "gpt-5.5";
+  try {
+    await buildManager(PostCallPipelineManager, mocks, {
+      speakerNameSync: mocks.sync,
+    }).runSingleStep(1, "notes");
+  } finally {
+    delete process.env.NOTE_FORMATTING_PROVIDER;
+    delete process.env.NOTE_FORMATTING_MODEL;
+  }
+  assert.deepEqual(mocks.order, ["content", "record", "request"]);
+  assert.deepEqual(mocks.syncRequests, [1]);
+});
+
+test("notes kept because the user edited them get no new record", async () => {
+  const mocks = movedOnMocks((segments) => segments);
+  mocks.state.enhancedContent = GENERATED_NOTES;
+  mocks.state.generatedHash = "someone-elses";
+  const { PostCallPipelineManager } = await import("../../src/helpers/postCallPipelineManager.js");
+  process.env.NOTE_FORMATTING_PROVIDER = "openai";
+  process.env.NOTE_FORMATTING_MODEL = "gpt-5.5";
+  try {
+    await buildManager(PostCallPipelineManager, mocks, {
+      speakerNameSync: mocks.sync,
+    }).runSingleStep(1, "notes");
+  } finally {
+    delete process.env.NOTE_FORMATTING_PROVIDER;
+    delete process.env.NOTE_FORMATTING_MODEL;
+  }
+  assert.deepEqual(mocks.records, []);
+});
+
+test("an AI title is stamped with its own hash at the pipeline write, and at the single-step write", async () => {
+  const { PostCallPipelineManager } = await import("../../src/helpers/postCallPipelineManager.js");
+  const stamped = [];
+  const mocks = generatedHashMocks();
+  mocks.databaseManager.setTitleGeneratedHash = (id, hash) => stamped.push([id, hash]);
+  process.env.NOTE_FORMATTING_PROVIDER = "openai";
+  process.env.NOTE_FORMATTING_MODEL = "gpt-5.5";
+  try {
+    await buildManager(PostCallPipelineManager, mocks).run(1, { fromStep: "title" });
+    await buildManager(PostCallPipelineManager, mocks).runSingleStep(1, "title");
+  } finally {
+    delete process.env.NOTE_FORMATTING_PROVIDER;
+    delete process.env.NOTE_FORMATTING_MODEL;
+  }
+  const titles = mocks.writes.filter((w) => w.title !== undefined).map((w) => w.title);
+  assert.equal(titles.length, 2);
+  assert.deepEqual(
+    stamped,
+    titles.map((title) => [1, sha256Hex(title)])
+  );
 });
 
 test("notes generated from an unchanged transcript schedule nothing", async () => {
@@ -3623,6 +3739,18 @@ test("a recording with a few epoch mic stamps among relative ones stays on one c
   assert.doesNotMatch(rendered, /\[\d{4,}:/);
 });
 
+test("an all-epoch note with one null stamp still counts from its earliest line", async () => {
+  const segments = [
+    stampedSegment(0, EPOCH_ORIGIN_MS + 4000),
+    stampedSegment(1, null),
+    stampedSegment(2, EPOCH_ORIGIN_MS + 35000),
+    stampedSegment(3, EPOCH_ORIGIN_MS + 66000),
+  ];
+  const { seconds, rendered } = await renderedFor({ transcript_origin_ms: null }, segments);
+  assert.deepEqual(seconds, [0, 0, 31, 62]);
+  assert.doesNotMatch(rendered, /\[\d{4,}:/);
+});
+
 test("a slice of a shared recording keeps the recording's clock, as its transcript does", async () => {
   const segments = [1800, 1830].map((s, i) => stampedSegment(i, EPOCH_ORIGIN_MS + s * 1000));
   const { seconds, rendered } = await renderedFor(
@@ -3643,14 +3771,104 @@ test("turn merging and citations work on epoch-millisecond stamps", async () => 
   assert.equal(checked.text, "They agreed [01:10].");
 });
 
-test("an all-epoch note with one null stamp still counts from its earliest line", async () => {
-  const segments = [
-    stampedSegment(0, EPOCH_ORIGIN_MS + 4000),
-    stampedSegment(1, null),
-    stampedSegment(2, EPOCH_ORIGIN_MS + 35000),
-    stampedSegment(3, EPOCH_ORIGIN_MS + 66000),
-  ];
-  const { seconds, rendered } = await renderedFor({ transcript_origin_ms: null }, segments);
-  assert.deepEqual(seconds, [0, 0, 31, 62]);
-  assert.doesNotMatch(rendered, /\[\d{4,}:/);
+function renameDuringTitle({ titleFromModel, mappingsAfter }) {
+  const mocks = createMocks();
+  const writes = [];
+  const stamps = [];
+  let renamed = false;
+  mocks.databaseManager.getNote = (id) => ({
+    id,
+    transcript: JSON.stringify([
+      { text: "hello there everyone", speaker: "speaker_1", timestamp: 0 },
+    ]),
+    meeting_type_id: null,
+    audio_duration_seconds: 300,
+  });
+  mocks.databaseManager.getSpeakerMappings = () => (renamed ? mappingsAfter : []);
+  mocks.databaseManager.updateNote = (id, updates) => {
+    writes.push(updates);
+    return { success: true };
+  };
+  mocks.databaseManager.setTitleGeneratedHash = (id, hash) => stamps.push(hash);
+  let call = 0;
+  mocks.inference.processText = async () => {
+    call += 1;
+    if (call === 1) {
+      renamed = true;
+      return titleFromModel;
+    }
+    return "## Summary\nNotes";
+  };
+  return { mocks, writes, stamps };
+}
+
+async function runTitleScenario(scenario, invoke) {
+  const { PostCallPipelineManager } = await import("../../src/helpers/postCallPipelineManager.js");
+  const { mocks } = scenario;
+  process.env.NOTE_FORMATTING_PROVIDER = "openai";
+  process.env.NOTE_FORMATTING_MODEL = "gpt-5.5";
+  try {
+    const manager = new PostCallPipelineManager({
+      broadcast: mocks.broadcast,
+      databaseManager: mocks.databaseManager,
+      whisperManager: mocks.whisperManager,
+      diarizationManager: mocks.diarizationManager,
+      inference: mocks.inference,
+      convertToWav: mocks.convertToWav,
+    });
+    await invoke(manager);
+  } finally {
+    delete process.env.NOTE_FORMATTING_PROVIDER;
+    delete process.env.NOTE_FORMATTING_MODEL;
+  }
+}
+
+test("I1: a rename that lands while the title is generated ends up in the stored title and its hash", async () => {
+  const { digestGeneratedNotes } = require("../../src/helpers/generatedNotesDigest");
+  const scenario = renameDuringTitle({
+    titleFromModel: "Call with Speaker 2",
+    mappingsAfter: [{ speaker_id: "speaker_1", display_name: "Alain" }],
+  });
+  await runTitleScenario(scenario, (manager) => manager.run(1, { fromStep: "title" }));
+  const titleWrite = scenario.writes.find((w) => w.title !== undefined);
+  assert.equal(titleWrite.title, "Call with Alain");
+  assert.equal(scenario.stamps[0], digestGeneratedNotes("Call with Alain"));
+});
+
+test("I1: the single-step title path applies a rename that landed during generation too", async () => {
+  const scenario = renameDuringTitle({
+    titleFromModel: "Sync with Speaker 2",
+    mappingsAfter: [{ speaker_id: "speaker_1", display_name: "A*B" }],
+  });
+  await runTitleScenario(scenario, (manager) => manager.runSingleStep(1, "title"));
+  assert.equal(scenario.writes.find((w) => w.title !== undefined).title, "Sync with A*B");
+});
+
+test("I1: a title is stored as generated when no rename landed", async () => {
+  const scenario = renameDuringTitle({ titleFromModel: "Call with Speaker 2", mappingsAfter: [] });
+  await runTitleScenario(scenario, (manager) => manager.run(1, { fromStep: "title" }));
+  assert.equal(scenario.writes.find((w) => w.title !== undefined).title, "Call with Speaker 2");
+});
+
+test("a transcript that fails to parse never puts its text into the log", async () => {
+  const { PostCallPipelineManager } = await import("../../src/helpers/postCallPipelineManager.js");
+  const debugLogger = require("../../src/helpers/debugLogger");
+  const mocks = createMocks();
+  const manager = new PostCallPipelineManager({
+    broadcast: mocks.broadcast,
+    databaseManager: mocks.databaseManager,
+    whisperManager: mocks.whisperManager,
+    diarizationManager: mocks.diarizationManager,
+    inference: mocks.inference,
+    convertToWav: mocks.convertToWav,
+  });
+  const logged = [];
+  const original = debugLogger.warn;
+  debugLogger.warn = (...args) => logged.push(JSON.stringify(args));
+  try {
+    manager._captureSpeakerNames(1, '[{"text": hushhush}]');
+  } finally {
+    debugLogger.warn = original;
+  }
+  assert.equal(logged.join("").includes("hushhush"), false);
 });

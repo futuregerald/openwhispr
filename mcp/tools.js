@@ -661,7 +661,7 @@ const TOOLS = [
     name: "rename_speaker",
     tier: WRITE_TIER,
     description:
-      "Rename a speaker. By default this changes the name in this note only -- its transcript, its exports and the transcript search index. Pass profile_wide: true to rename the stored voice profile and every note already mapped to it, which can rewrite names across the whole library; the result reports how many notes changed. Neither mode re-scores voiceprints, and neither can be undone from here. Write mode only.",
+      "Rename a speaker. By default this changes the name in this note only -- its transcript, its exports and the transcript search index. A rename also rewrites the old name in that note's notes text and in its AI-written titles, shortly afterwards and in the background. Names inside quotes, code or links, and some very common or CJK-edged names, are left as they are; typed titles are left alone. Pass profile_wide: true to rename the stored voice profile and every note already mapped to it, which can rewrite names across the whole library, including the notes text and AI-written titles of every one of those notes; the result reports how many notes changed. Neither mode re-scores voiceprints, and neither can be undone from here. Write mode only.",
     inputSchema: {
       type: "object",
       properties: {

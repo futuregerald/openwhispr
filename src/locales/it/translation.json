@@ -28,9 +28,7 @@
     },
     "pipeline": {
       "autoProcess": "Elaborazione automatica delle riunioni",
-      "autoProcessDescription": "Ri-trascrivere automaticamente, generare titolo e creare note dopo ogni riunione",
-      "autoRegenerateNotes": "Rigenera le note automaticamente dopo la rinomina dei relatori",
-      "autoRegenerateNotesDescription": "Rigenera le note di una riunione 60 secondi dopo l'ultima rinomina di un interlocutore. Vengono sostituite solo le note generate da OpenWhispr; quelle modificate a mano restano intatte."
+      "autoProcessDescription": "Ri-trascrivere automaticamente, generare titolo e creare note dopo ogni riunione"
     },
     "meetingDetection": {
       "title": "Rilevamento riunioni",

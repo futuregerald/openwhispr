@@ -1,5 +1,14 @@
 const fs = require("fs");
 const { digestGeneratedNotes } = require("./generatedNotesDigest");
+const {
+  captureSpeakerNames,
+  planRenames,
+  advanceRecord,
+  rewriteSpeakerNames,
+  recordLabels,
+  parseRecord: parseSpeakerNamesRecord,
+  speakerIndependentFingerprint,
+} = require("./noteSpeakerNames");
 const { normaliseGeneratedNotes } = require("./formatGeneratedNotes");
 const { buildTypedNotesPrompt, GENERIC_NOTES_PROMPT, TITLE_PROMPT } = require("./notesPrompts");
 const debugLogger = require("./debugLogger");
@@ -175,6 +184,7 @@ class PostCallPipelineManager {
     convertToWav,
     resolveModelContext = null,
     notesRegenerationScheduler = null,
+    speakerNameSync = null,
     onNoteCreated = undefined,
     onNoteReindexed = undefined,
     enqueueChildPipeline = undefined,
@@ -186,6 +196,7 @@ class PostCallPipelineManager {
     this._inference = inference;
     this._convertToWav = convertToWav;
     this._notesRegenerationScheduler = notesRegenerationScheduler;
+    this._speakerNameSync = speakerNameSync;
     this._onNoteCreated = onNoteCreated;
     this._onNoteReindexed = onNoteReindexed;
     this._enqueueChildPipeline = enqueueChildPipeline;
@@ -248,12 +259,18 @@ class PostCallPipelineManager {
     // window.
     if (fromIndex <= 3) {
       if (await this._mayGenerateTitle(noteId)) {
+        const titleNames = this._captureSpeakerNames(
+          noteId,
+          this._transcriptAsOfNow(noteId, transcript)
+        );
         const titleResult = await this._runStep(noteId, "title", () =>
           this._generateTitle(noteId, this._transcriptAsOfNow(noteId, transcript))
         );
         if (titleResult.error) return;
         if (titleResult.value && (await this._mayGenerateTitle(noteId))) {
-          this._db.updateNote(noteId, { title: titleResult.value });
+          const title = this._titleWithLandedRenames(noteId, titleResult.value, titleNames);
+          this._db.updateNote(noteId, { title });
+          this._stampGeneratedTitle(noteId, title);
           this._broadcastNoteUpdate(noteId);
         }
       } else {
@@ -264,12 +281,14 @@ class PostCallPipelineManager {
     // Step 5: Generate notes
     if (fromIndex <= 4) {
       const transcriptGeneratedFrom = this._transcriptAsOfNow(noteId, transcript);
+      const speakerNames = this._captureSpeakerNames(noteId, transcriptGeneratedFrom);
       const notesResult = await this._runStep(noteId, "notes", () =>
         this._generateNotes(noteId, transcriptGeneratedFrom)
       );
       if (notesResult.error) return;
       if (notesResult.value) {
         this._db.updateNote(noteId, this._generatedNotesUpdate(notesResult.value));
+        this._recordGeneratedSpeakerNames(noteId, speakerNames);
         this._broadcastNoteUpdate(noteId);
         this._rescheduleIfTranscriptMovedOn(noteId, transcriptGeneratedFrom);
       }
@@ -289,6 +308,7 @@ class PostCallPipelineManager {
     const transcript = note.transcript || note.content;
 
     if (step === "notes") {
+      const speakerNames = this._captureSpeakerNames(noteId, transcript);
       const result = await this._runStep(noteId, "notes", () =>
         this._generateNotes(noteId, transcript)
       );
@@ -298,6 +318,7 @@ class PostCallPipelineManager {
         this._storedNotesAreStillMachineGenerated(noteId, options.allowOverwrite !== true)
       ) {
         this._db.updateNote(noteId, this._generatedNotesUpdate(result.value));
+        this._recordGeneratedSpeakerNames(noteId, speakerNames);
         this._broadcastNoteUpdate(noteId);
       }
     } else if (step === "classify") {
@@ -309,11 +330,14 @@ class PostCallPipelineManager {
         this._broadcastNoteUpdate(noteId);
       }
     } else if (step === "title") {
+      const titleNames = this._captureSpeakerNames(noteId, transcript);
       const result = await this._runStep(noteId, "title", () =>
         this._generateTitle(noteId, transcript)
       );
       if (!result.error && result.value) {
-        this._db.updateNote(noteId, { title: result.value });
+        const title = this._titleWithLandedRenames(noteId, result.value, titleNames);
+        this._db.updateNote(noteId, { title });
+        this._stampGeneratedTitle(noteId, title);
         this._broadcastNoteUpdate(noteId);
       }
     }
@@ -358,7 +382,10 @@ class PostCallPipelineManager {
   _rescheduleIfTranscriptMovedOn(noteId, transcriptGeneratedFrom) {
     if (!this._notesRegenerationScheduler) return;
     try {
-      if (this._transcriptAsOfNow(noteId, transcriptGeneratedFrom) === transcriptGeneratedFrom) {
+      if (
+        speakerIndependentFingerprint(this._transcriptAsOfNow(noteId, transcriptGeneratedFrom)) ===
+        speakerIndependentFingerprint(transcriptGeneratedFrom)
+      ) {
         return;
       }
       debugLogger.info(
@@ -370,6 +397,89 @@ class PostCallPipelineManager {
     } catch (err) {
       debugLogger.warn(
         "Pipeline: could not compare the transcript after generating notes",
+        { noteId, error: err.message },
+        "meeting"
+      );
+    }
+  }
+
+  setNoteSpeakerNameSync(speakerNameSync) {
+    this._speakerNameSync = speakerNameSync;
+  }
+
+  _speakerMappingsFor(noteId) {
+    const mappings = {};
+    for (const row of this._db.getSpeakerMappings?.(noteId) || []) {
+      mappings[row.speaker_id] = row.display_name;
+    }
+    return mappings;
+  }
+
+  _captureSpeakerNames(noteId, transcript) {
+    try {
+      const segments = parseTranscriptSegments(transcript) || [];
+      const previous = parseSpeakerNamesRecord(this._db.getNote(noteId)?.enhanced_speaker_names);
+      return captureSpeakerNames(
+        segments,
+        this._speakerMappingsFor(noteId),
+        i18nMain.t("transcript.speaker.you"),
+        previous
+      );
+    } catch (err) {
+      debugLogger.warn(
+        "Pipeline: could not record the speaker names the notes are written with",
+        { noteId, error: err.name },
+        "meeting"
+      );
+      return null;
+    }
+  }
+
+  _titleWithLandedRenames(noteId, title, snapshot) {
+    if (!snapshot) return title;
+    try {
+      const segments = parseTranscriptSegments(this._db.getNote(noteId)?.transcript) || [];
+      const plan = planRenames(
+        snapshot,
+        segments,
+        this._speakerMappingsFor(noteId),
+        i18nMain.t("transcript.speaker.you")
+      );
+      if (plan.pairs.length === 0) return title;
+      return rewriteSpeakerNames(title, plan.pairs, {
+        plain: true,
+        protectedNames: recordLabels(snapshot, advanceRecord(snapshot, plan, segments)),
+      }).text;
+    } catch (err) {
+      debugLogger.warn(
+        "Pipeline: could not apply a speaker rename to the generated title",
+        { noteId, error: err.name },
+        "meeting"
+      );
+      return title;
+    }
+  }
+
+  _recordGeneratedSpeakerNames(noteId, record) {
+    try {
+      this._speakerNameSync?.forgetBases(noteId);
+      if (record) this._db.setNoteSpeakerNames?.(noteId, record);
+    } catch (err) {
+      debugLogger.warn(
+        "Pipeline: could not store the speaker names the notes are written with",
+        { noteId, error: err.message },
+        "meeting"
+      );
+    }
+    this._speakerNameSync?.request(noteId);
+  }
+
+  _stampGeneratedTitle(noteId, title) {
+    try {
+      this._db.setTitleGeneratedHash?.(noteId, digestGeneratedNotes(title));
+    } catch (err) {
+      debugLogger.warn(
+        "Pipeline: could not stamp the generated title",
         { noteId, error: err.message },
         "meeting"
       );
@@ -653,6 +763,7 @@ class PostCallPipelineManager {
       transcript_origin_ms: null,
       transcript_origin_source: "unanchored",
     });
+    this._db.reanchorSpeakerNames?.(noteId, previousTranscript, result.transcript);
 
     this._broadcast("post-call-pipeline-status", {
       noteId,

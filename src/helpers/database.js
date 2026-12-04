@@ -11,6 +11,11 @@ const { normalizeMarkZeros } = require("./recordingMarks.js");
 const { resolveDateRange } = require("./searchDateRange");
 const { MODEL_ID: SPEAKER_MODEL_ID, l2Normalize } = require("./speakerEmbeddings");
 const { MAX_CALL_SPLITS } = require("./noteCallSplit.js");
+const {
+  captureSpeakerNames,
+  parseRecord: parseSpeakerNamesRecord,
+  reanchorBySpeakerId,
+} = require("./noteSpeakerNames.js");
 const { app } = require("electron");
 
 // Server-enforced trigger cap (openwhispr-api); enforced here so one oversized
@@ -151,6 +156,8 @@ class DatabaseManager {
     this._transcriptIndexTimer = null;
     this._transcriptIndexCursor = 0;
     this._transcriptIndexTickCount = 0;
+    this._speakerLabelListeners = new Set();
+    this._pendingLabelEmits = new Set();
     this.initDatabase();
   }
 
@@ -272,6 +279,16 @@ class DatabaseManager {
       }
       try {
         this.db.exec("ALTER TABLE notes ADD COLUMN enhanced_generated_hash TEXT");
+      } catch (err) {
+        if (!err.message.includes("duplicate column")) throw err;
+      }
+      try {
+        this.db.exec("ALTER TABLE notes ADD COLUMN enhanced_speaker_names TEXT");
+      } catch (err) {
+        if (!err.message.includes("duplicate column")) throw err;
+      }
+      try {
+        this.db.exec("ALTER TABLE notes ADD COLUMN title_generated_hash TEXT");
       } catch (err) {
         if (!err.message.includes("duplicate column")) throw err;
       }
@@ -1824,6 +1841,7 @@ class DatabaseManager {
   updateNoteTranscriptKeepingUpdatedAt(id, transcript, origin = null) {
     try {
       if (!this.db) throw new Error("Database not initialized");
+      this._ensureSpeakerNamesRecord(id);
       const info =
         origin != null
           ? this.db
@@ -1836,6 +1854,7 @@ class DatabaseManager {
           : this.db.prepare("UPDATE notes SET transcript = ? WHERE id = ?").run(transcript, id);
       if (info.changes === 0) return { success: false };
       this._markTranscriptDirty(id);
+      this._speakerLabelsChanged(id);
       return { success: true, note: this.db.prepare("SELECT * FROM notes WHERE id = ?").get(id) };
     } catch (error) {
       debugLogger.error(
@@ -1894,10 +1913,13 @@ class DatabaseManager {
         }
       }
       if (fields.length === 0) return { success: false };
+      const writesTranscript = fields.some((field) => field.startsWith("transcript = "));
+      if (writesTranscript) this._ensureSpeakerNamesRecord(id);
       fields.push("updated_at = CURRENT_TIMESTAMP");
       values.push(id);
       const stmt = this.db.prepare(`UPDATE notes SET ${fields.join(", ")} WHERE id = ?`);
       stmt.run(...values);
+      if (writesTranscript) this._speakerLabelsChanged(id);
       if (
         fields.some(
           (field) =>
@@ -3693,6 +3715,8 @@ class DatabaseManager {
       )
       .all(winner.id, loser.id);
 
+    for (const row of relabelled) this._ensureSpeakerNamesRecord(row.note_id);
+
     const tx = this.db.transaction(() => {
       this.db
         .prepare(
@@ -3725,7 +3749,10 @@ class DatabaseManager {
     });
     tx();
 
-    for (const row of relabelled) this._markTranscriptDirty(row.note_id);
+    for (const row of relabelled) {
+      this._markTranscriptDirty(row.note_id);
+      this._speakerLabelsChanged(row.note_id);
+    }
 
     return this.db.prepare("SELECT * FROM speaker_profiles WHERE id = ?").get(winner.id);
   }
@@ -3754,17 +3781,157 @@ class DatabaseManager {
         );
       }
       const confidence = origin === "auto" ? (provenance.confidence ?? null) : null;
+      this._ensureSpeakerNamesRecord(noteId);
       this.db
         .prepare(
           "INSERT OR REPLACE INTO speaker_mappings (note_id, speaker_id, profile_id, display_name, origin, confidence) VALUES (?, ?, ?, ?, ?, ?)"
         )
         .run(noteId, speakerId, profileId, displayName, origin, confidence);
       this._markTranscriptDirty(noteId);
+      this._speakerLabelsChanged(noteId);
       return { success: true };
     } catch (error) {
       debugLogger.error("Error setting speaker mapping", { error: error.message }, "database");
       throw error;
     }
+  }
+
+  onSpeakerLabelsChanged(listener) {
+    this._speakerLabelListeners.add(listener);
+    return () => this._speakerLabelListeners.delete(listener);
+  }
+
+  _speakerLabelsChanged(noteId) {
+    if (noteId == null || this._speakerLabelListeners.size === 0) return;
+    if (this._pendingLabelEmits.has(noteId)) return;
+    this._pendingLabelEmits.add(noteId);
+    setImmediate(() => {
+      this._pendingLabelEmits.delete(noteId);
+      if (!this.db) return;
+      for (const listener of [...this._speakerLabelListeners]) {
+        try {
+          listener(noteId);
+        } catch (error) {
+          debugLogger.warn(
+            "A speaker label listener failed",
+            { noteId, error: error.message },
+            "notes"
+          );
+        }
+      }
+    });
+  }
+
+  _speakerNamesYouLabel() {
+    try {
+      return require("./i18nMain").i18nMain.t("transcript.speaker.you");
+    } catch {
+      return "You";
+    }
+  }
+
+  _ensureSpeakerNamesRecord(noteId) {
+    try {
+      const head = this.db
+        .prepare(
+          "SELECT enhanced_speaker_names, enhanced_content, title_generated_hash FROM notes WHERE id = ?"
+        )
+        .get(noteId);
+      if (!head || parseSpeakerNamesRecord(head.enhanced_speaker_names)) return;
+      const hasNotes =
+        String(head.enhanced_content ?? "").trim() !== "" || head.title_generated_hash != null;
+      if (!hasNotes) return;
+      const { transcript } = this.db
+        .prepare("SELECT transcript FROM notes WHERE id = ?")
+        .get(noteId);
+      const segments = this._parseSegments(transcript);
+      const mappings = {};
+      for (const mapping of this.getSpeakerMappings(noteId)) {
+        mappings[mapping.speaker_id] = mapping.display_name;
+      }
+      const record = captureSpeakerNames(segments, mappings, this._speakerNamesYouLabel());
+      this.db
+        .prepare("UPDATE notes SET enhanced_speaker_names = ? WHERE id = ?")
+        .run(JSON.stringify(record), noteId);
+    } catch (error) {
+      debugLogger.warn(
+        "Could not record the speaker names a note was written with",
+        { noteId, error: error.message },
+        "notes"
+      );
+    }
+  }
+
+  _parseSegments(transcript) {
+    if (typeof transcript !== "string" || !transcript.trimStart().startsWith("[")) return [];
+    try {
+      const parsed = JSON.parse(transcript);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  setNoteSpeakerNames(noteId, record) {
+    this.db
+      .prepare("UPDATE notes SET enhanced_speaker_names = ? WHERE id = ?")
+      .run(record == null ? null : JSON.stringify(record), noteId);
+  }
+
+  setTitleGeneratedHash(noteId, hash) {
+    this.db.prepare("UPDATE notes SET title_generated_hash = ? WHERE id = ?").run(hash, noteId);
+  }
+
+  applySpeakerNameSync(noteId, update) {
+    const info = this.db
+      .prepare(
+        `UPDATE notes
+            SET enhanced_content = ?, title = ?, enhanced_generated_hash = ?,
+                title_generated_hash = ?, enhanced_speaker_names = ?
+          WHERE id = ? AND enhanced_content IS ? AND title IS ?`
+      )
+      .run(
+        update.content,
+        update.title,
+        update.generatedHash,
+        update.titleGeneratedHash,
+        JSON.stringify(update.record),
+        noteId,
+        update.expectedContent,
+        update.expectedTitle
+      );
+    return info.changes === 1;
+  }
+
+  reanchorSpeakerNames(noteId, oldTranscript, newTranscript) {
+    try {
+      const stored = this.db
+        .prepare("SELECT enhanced_speaker_names FROM notes WHERE id = ?")
+        .get(noteId);
+      const record = parseSpeakerNamesRecord(stored?.enhanced_speaker_names);
+      if (!record) return;
+      const next = reanchorBySpeakerId(
+        record,
+        this._parseSegments(oldTranscript),
+        this._parseSegments(newTranscript)
+      );
+      this.setNoteSpeakerNames(noteId, next);
+    } catch (error) {
+      debugLogger.warn(
+        "Could not re-anchor the speaker names after a retranscription",
+        { noteId, error: error.message },
+        "notes"
+      );
+    }
+  }
+
+  writeRetranscribedTranscript(noteId, transcript, extraFields = {}) {
+    return this.db.transaction(() => {
+      const before = this.db.prepare("SELECT transcript FROM notes WHERE id = ?").get(noteId);
+      const result = this.updateNote(noteId, { ...extraFields, transcript });
+      if (result.success) this.reanchorSpeakerNames(noteId, before?.transcript, transcript);
+      return result;
+    })();
   }
 
   // The dirty-note queue drains 3 notes every 5 seconds, so an agent verifying
@@ -3882,6 +4049,9 @@ class DatabaseManager {
       // One transaction: a failure part-way used to leave the profile and every
       // mapping row renamed with an arbitrary prefix of transcripts not.
       const noteIds = this.db.transaction(() => {
+        for (const noteId of new Set(targets.map((target) => target.note_id))) {
+          this._ensureSpeakerNamesRecord(noteId);
+        }
         this.db
           .prepare(
             "UPDATE speaker_profiles SET display_name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
@@ -3903,7 +4073,10 @@ class DatabaseManager {
         return [...touched];
       })();
 
-      for (const noteId of noteIds) this._reindexTranscriptNow(noteId);
+      for (const noteId of noteIds) {
+        this._reindexTranscriptNow(noteId);
+        this._speakerLabelsChanged(noteId);
+      }
 
       return { success: true, notesChanged: noteIds.length, noteIds };
     } catch (error) {
@@ -4019,10 +4192,12 @@ class DatabaseManager {
   removeSpeakerMapping(noteId, speakerId) {
     try {
       if (!this.db) throw new Error("Database not initialized");
+      this._ensureSpeakerNamesRecord(noteId);
       this.db
         .prepare("DELETE FROM speaker_mappings WHERE note_id = ? AND speaker_id = ?")
         .run(noteId, speakerId);
       this._markTranscriptDirty(noteId);
+      this._speakerLabelsChanged(noteId);
       return { success: true };
     } catch (error) {
       debugLogger.error("Error removing speaker mapping", { error: error.message }, "database");

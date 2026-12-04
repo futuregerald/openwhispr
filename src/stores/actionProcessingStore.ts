@@ -206,6 +206,10 @@ export function runBackgroundAction(
 
   (async () => {
     try {
+      const enhancedBaseDigest = await window.electronAPI
+        .getNote(noteId)
+        .then((note) => note?.enhanced_digest)
+        .catch(() => undefined);
       const basePrompt = options.isMeetingNote ? MEETING_SYSTEM_PROMPT : BASE_SYSTEM_PROMPT;
       const providerOverrides = buildNoteFormattingOverrides(
         noteFormatting,
@@ -235,9 +239,7 @@ export function runBackgroundAction(
           disableThinking: settings.noteFormattingDisableThinking,
         });
         if (!result.success || typeof result.text !== "string") {
-          const error: Error & { code?: string } = new Error(
-            result.error || labels.actionFailed
-          );
+          const error: Error & { code?: string } = new Error(result.error || labels.actionFailed);
           error.code = result.code;
           throw error;
         }
@@ -266,12 +268,16 @@ export function runBackgroundAction(
 
       if (cancelledFlags.get(noteId)) return;
 
-      const updates: Record<string, string> = {
+      const updates: Record<string, string | boolean> = {
         enhanced_content: enhanced,
         enhancement_prompt: action.prompt,
         enhanced_at_content_hash: contentHash,
       };
-      if (title) updates.title = title;
+      if (title) {
+        updates.title = title;
+        updates.title_generated = true;
+      }
+      if (enhancedBaseDigest) updates.enhanced_base_digest = enhancedBaseDigest;
       await window.electronAPI.updateNote(noteId, updates);
 
       if (partial) {

@@ -81,6 +81,7 @@ import { useNotesOnboarding } from "../../hooks/useNotesOnboarding";
 import NotesOnboarding from "./NotesOnboarding";
 import { isRegenerableNoteTitle } from "../../helpers/regenerableNoteTitle";
 import { createNoteSaveQueue } from "../../helpers/noteSaveQueue";
+import { createEnhancedBaseTracker } from "../../helpers/enhancedBaseTracker";
 
 type NoteUpdateFields = Parameters<typeof window.electronAPI.updateNote>[1];
 
@@ -125,16 +126,21 @@ export default function PersonalNotesView({
   const [newNoteFolderId, setNewNoteFolderId] = useState<string>("");
   const [isCreatingNewNoteFolder, setIsCreatingNewNoteFolder] = useState(false);
   const [newNoteFolderName, setNewNoteFolderName] = useState("");
+  const enhancedBase = useMemo(() => createEnhancedBaseTracker(), []);
   const saveQueue = useMemo(
     () =>
       createNoteSaveQueue<NoteUpdateFields>({
         write: async (noteId, fields) => {
           setIsSaving(true);
           try {
-            const result = await window.electronAPI.updateNote(noteId, fields);
+            const result = await window.electronAPI.updateNote(
+              noteId,
+              enhancedBase.stamp(noteId, fields)
+            );
             if (!result || result.success === false) {
               throw new Error("Note update was not applied");
             }
+            enhancedBase.settle(noteId, fields.enhanced_content, result.note);
           } finally {
             setIsSaving(false);
           }
@@ -142,7 +148,7 @@ export default function PersonalNotesView({
         delayMs: 1000,
         onError: (err) => logger.warn("Failed to save note", { error: err.message }, "notes"),
       }),
-    []
+    [enhancedBase]
   );
   const activeNoteRef = useRef<number | null>(null);
   const linkedStartInFlightRef = useRef(false);
@@ -417,6 +423,7 @@ export default function PersonalNotesView({
       localTitleRef.current = activeNote.title;
       localContentRef.current = activeNote.content;
       localEnhancedContentRef.current = activeNote.enhanced_content ?? null;
+      enhancedBase.reset(activeNote.id, activeNote.enhanced_digest);
     } else if (
       activeNote &&
       activeNote.id === activeNoteRef.current &&
@@ -427,6 +434,7 @@ export default function PersonalNotesView({
       if ((activeNote.enhanced_content ?? null) !== localEnhancedContentRef.current) {
         setLocalEnhancedContent(activeNote.enhanced_content ?? null);
       }
+      enhancedBase.reset(activeNote.id, activeNote.enhanced_digest);
     } else if (!activeNote) {
       saveQueue.flush();
       markNoteAsSynced(null);
@@ -434,7 +442,7 @@ export default function PersonalNotesView({
       setLocalContent("");
       setLocalEnhancedContent(null);
     }
-  }, [activeNote, saveQueue]);
+  }, [activeNote, saveQueue, enhancedBase]);
 
   useEffect(() => {
     const flushOnUnload = () => saveQueue.flush();

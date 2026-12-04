@@ -5,7 +5,10 @@ const { continuedNoteFields } = require("./recordingTarget");
 const health = require("./meetingDetectionHealth");
 const { resetAutomationDenied } = require("./browserMeetingUrlChecker");
 const { i18nMain } = require("./i18nMain");
+const { withEnhancedDigest } = require("./generatedNotesDigest");
 const { CAP_MS, WARN_LEAD_MS, CALL_ENDED_NOTICE_MS } = require("./recordingLimits");
+
+const NOTE_ROW_CHANNELS = new Set(["note-updated", "note-added"]);
 
 const IMMINENT_THRESHOLD_MS = 5 * 60 * 1000;
 const POST_RECORDING_COOLDOWN_MS = 2500;
@@ -891,10 +894,11 @@ class MeetingDetectionEngine {
   }
 
   broadcastToWindows(channel, data) {
+    const body = NOTE_ROW_CHANNELS.has(channel) ? withEnhancedDigest(data) : data;
     const windows = BrowserWindow.getAllWindows();
     windows.forEach((win) => {
       if (!win.isDestroyed()) {
-        win.webContents.send(channel, data);
+        win.webContents.send(channel, body);
       }
     });
   }

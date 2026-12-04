@@ -552,6 +552,8 @@ test("the descriptions state what these tools actually do", async () => {
     );
     assert.match(byName.get("rename_speaker").description, /this note|one note|single note/i);
     assert.match(byName.get("rename_speaker").description, /profile_wide/);
+    assert.match(byName.get("rename_speaker").description, /notes text/i);
+    assert.match(byName.get("rename_speaker").description, /AI-written titles/i);
   });
 });
 
