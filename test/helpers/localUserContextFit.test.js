@@ -58,7 +58,7 @@ test("a dictation context that will not fit is dropped, and the call still runs"
 
   const result = await modelManager.runInference("fake-model", LONG_DICTATION, {
     systemPrompt: CLEANUP_PROMPT,
-    userContext: "Mauricio Reis, not Maurizio Race",
+    userContext: "Sam Rivera, not Sam Rivers",
     userContextKind: "dictation",
   });
 
@@ -76,11 +76,11 @@ test("a dictation context that fits is carried in the system message", async () 
 
   await modelManager.runInference("fake-model", "hello", {
     systemPrompt: CLEANUP_PROMPT,
-    userContext: "Mauricio Reis, not Maurizio Race",
+    userContext: "Sam Rivera, not Sam Rivers",
     userContextKind: "dictation",
   });
 
-  assert.match(sent[0][0].content, /Mauricio Reis, not Maurizio Race/);
+  assert.match(sent[0][0].content, /Sam Rivera, not Sam Rivers/);
   assert.match(sent[0][0].content, /END OF USER CONTEXT\./);
 });
 

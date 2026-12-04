@@ -259,14 +259,14 @@ test("a suggestion does not replace a name the user can already see", async () =
       {
         speaker: "speaker_0",
         text: "a",
-        speakerName: "Fabian",
+        speakerName: "Tomas",
         speakerIsPlaceholder: false,
         speakerStatus: "confirmed",
       },
     ],
   });
   await h.run();
-  assert.equal(h.noteUpdates.length, 0, "Fabian was hidden behind a suggestion for Dana");
+  assert.equal(h.noteUpdates.length, 0, "Tomas was hidden behind a suggestion for Dana");
 });
 
 test("a placeholder name may still be suggested over", async () => {

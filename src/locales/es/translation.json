@@ -1631,13 +1631,13 @@
       "general": {
         "label": "Contexto general",
         "description": "Tu equipo, proyectos y vocabulario. Se usa para notas de reuniones, títulos, detección del tipo de reunión y el agente de chat.",
-        "placeholder": "Equipo: Molly Finn (PM), Mauricio Reis (SWE)… · Proyectos: CPT, SkillSync…",
+        "placeholder": "Equipo: Alex Morgan (PM), Sam Rivera (engineer)… · Proyectos: Relanzamiento web…",
         "help": "Se envía al modelo que tengas configurado, incluido un proveedor en la nube. En un modelo local pequeño puede omitirse para que la transcripción siga cabiendo."
       },
       "dictation": {
         "label": "Contexto de dictado",
         "description": "Ortografía preferida, usada al limpiar tu dictado.",
-        "placeholder": "«Mauricio Reis», no «Maurizio Race»",
+        "placeholder": "«Sam Rivera», no «Sam Rivers»",
         "help": "Esto corrige la ortografía en el texto ya limpio. Si un nombre se escucha mal, añádelo al Diccionario personalizado: eso es lo que influye en la transcripción."
       },
       "counter": "{{count}} / {{max}}"
