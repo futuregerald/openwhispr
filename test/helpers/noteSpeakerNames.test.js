@@ -969,3 +969,59 @@ test("the source fingerprint moves with the transcript, a mapping or the recorde
   assert.equal(parseRecord(JSON.stringify(record)).fp, base);
   assert.equal(parseRecord(JSON.stringify({ ...record, fp: 5 })).fp, undefined);
 });
+
+const { renderCommitmentsBody } = require("../../src/helpers/todoPass.js");
+
+const commitmentRow = (overrides) => ({
+  stamp: "00:02",
+  stampSeconds: 2,
+  speaker: "Speaker 2",
+  owner: "Speaker 2",
+  ownerSource: "model",
+  what: "send the pricing",
+  when: null,
+  confidence: "high",
+  line: "",
+  after: null,
+  ordinal: 0,
+  ...overrides,
+});
+
+test("the record taken before notes are written covers every owner the to-do pass can write", () => {
+  const segments = [
+    seg(1, "hello", "you"),
+    seg(2, "I'll send the pricing", "speaker_1"),
+    seg(3, "and I'll tell Speaker 2 about it", "speaker_0"),
+  ];
+  const record = recordFor(segments);
+  const body = renderCommitmentsBody([
+    commitmentRow(),
+    commitmentRow({
+      ordinal: 1,
+      stamp: "00:03",
+      speaker: "Speaker 1",
+      owner: "Speaker 1",
+      what: "tell Speaker 2 about the pricing",
+    }),
+  ]);
+  const written = new Set(record.names.map((entry) => entry.label));
+  for (const owner of ["Speaker 1", "Speaker 2"]) assert.ok(written.has(owner), owner);
+
+  const plan = planRenames(record, segments, { speaker_1: "Priya", speaker_0: "Arjun" }, YOU);
+  const renamed = rw(body, plan.pairs);
+  assert.equal(
+    renamed,
+    [
+      "- [ ] **Priya:** send the pricing [00:02] — High",
+      "- [ ] **Arjun:** tell Priya about the pricing [00:03] — High",
+    ].join("\n")
+  );
+});
+
+test("an action the model put in quotation marks is still renamed because the render strips them", () => {
+  const body = renderCommitmentsBody([commitmentRow({ what: '"ask Speaker 2 for the numbers"' })]);
+  assert.equal(
+    rw(body, [pair("Speaker 2", "Priya")]),
+    "- [ ] **Priya:** ask Priya for the numbers [00:02] — High"
+  );
+});

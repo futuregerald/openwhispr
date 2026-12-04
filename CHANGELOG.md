@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.46.0] - 2026-12-03
+
+### Changed
+
+- For recordings in English, the **Commitments** section is now built by a
+  separate step. The app picks out each line where someone sounds like they
+  are taking something on ("I'll send it", "let me check", "we're going to...")
+  and asks the AI about those lines a few at a time, instead of asking it to
+  remember every promise in a whole call at once. On four test calls it found
+  24 of the 30 commitments made in them, up from 5, with about the same share
+  of items that weren't really commitments.
+- Each item under **Commitments** names who will do it and shows the time in
+  the call where it was said. Items said as a plain "I'll..." by the person
+  who will do it, where the AI named that person, are marked High; the rest are
+  marked Medium. A deadline is
+  shown only when it was said in the conversation.
+- A list of action items repeated under Topics, TL;DR or Gaps & Risks now only
+  loses the items that Commitments already has. Anything else stays where it
+  was.
+- Writing notes for a long English call takes longer. If there is not enough
+  time left for this step, or it fails or only finishes part of the lines, the
+  **Commitments** section is written the way it was in 1.45.0, from a question
+  about the whole call. A section never says "None made." unless every
+  candidate line was checked and none was a commitment.
+- Recordings where more than 15% of the words are not English are also written
+  the way they were before.
+- Line breaks (including the U+2028 and U+2029 separators) inside one turn of
+  the transcript are now replaced by a space before the transcript is given to
+  the AI, for every language. This stops a spoken line break from forging a
+  second transcript line. A turn that had a line break reads slightly
+  differently to the AI than in 1.45.0.
+
+Recordings in other languages keep the 1.45.0 way of writing **Commitments**.
+Notes written before this version are unchanged; use **Regenerate notes** to
+redo a meeting's commitments.
+
 ## [1.45.0] - 2026-12-03
 
 ### Fixed
@@ -495,7 +531,7 @@ notes** writes those notes again.
 - A new **Context** section in Settings, with two free-text boxes that tell OpenWhispr about your
   world. **General context** — your team, your projects, the words you use — is given to the models
   that write your meeting notes and note titles, detect the meeting type, and answer in the chat
-  agent, so "Molly" comes back as Molly Finn rather than an unfamiliar name. **Dictation context**
+  agent, so "Alex" comes back as Alex Morgan rather than an unfamiliar name. **Dictation context**
   holds your preferred spellings and is used when a dictation is cleaned up.
 - Both boxes are stored on your machine and are available to meeting notes even with the control
   panel closed. What you write there is sent to whichever model you have configured — so with a

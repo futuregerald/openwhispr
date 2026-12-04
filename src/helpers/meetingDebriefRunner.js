@@ -25,9 +25,22 @@ const {
   throwIfPastDeadline,
   throwIfAborted,
   runPass,
+  SLOW_ATTEMPTS,
+  BACKOFF_MS,
 } = require("./inferencePassGuards");
 const { classifyInferenceError } = require("./inferenceErrorClass");
 const { verifyDebriefSection } = require("./meetingDebriefVerify");
+const { isEnglishTranscript } = require("./todoPassPrompts");
+const {
+  runTodoPass,
+  planTodoPass,
+  todoPassTiming,
+  emptyTodoStats,
+  renderCommitmentsBody,
+  renderCommitmentsAnalysis,
+  restoreRowsRecorder,
+  TODO_MAX_BUDGET_MS,
+} = require("./todoPass");
 
 // 10 minutes, not the 30 the chunk-and-fold runner uses: this pipeline's pass
 // count is fixed at 19 rather than growing with the transcript, and the slowest
@@ -41,6 +54,8 @@ const ABSENT_PROBE_ANSWER = "nothing";
 const TOPICS_SECTION = "topics";
 const GAPS_SECTION = "gaps";
 const EMPTY_SECTION_BODY = "NONE";
+const COMMITMENTS_SECTION = "commitments";
+const COMMITMENT_PROBE = "p_commit";
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -73,6 +88,14 @@ const instructionFor = (section, meetingTypeTemplate, kind) => {
   return section.instruction;
 };
 
+function passFallbackReason(stats) {
+  if (stats.candidates === 0) return null;
+  if (stats.judged === 0) return "failed";
+  if (stats.truncated) return "truncated";
+  if (stats.unjudged > 0) return "unjudged";
+  return null;
+}
+
 async function runMeetingDebrief({
   infer,
   prepared = null,
@@ -87,6 +110,9 @@ async function runMeetingDebrief({
   // retrying, and the caller then discards a ~100 s run.
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   deadlineMs = DEFAULT_DEADLINE_MS,
+  todoBudgetMs = TODO_MAX_BUDGET_MS,
+  todoRequestTimeoutMs = null,
+  overallCapMs = null,
   now = () => Date.now(),
 }) {
   const startedAt = now();
@@ -97,13 +123,43 @@ async function runMeetingDebrief({
 
   const recorderLabel = resolveRecorderLabel(segments);
   const systemPrompt = debriefSystemPrompt(recorderLabel, userContextBlock);
-  const totalPasses = 1 + PROBES.length + SECTIONS.length;
+  const isEnglish = isEnglishTranscript(transcript);
+  const todoPlan = isEnglish ? planTodoPass(transcript, recorderLabel) : null;
+  const todoTiming = todoPlan ? todoPassTiming(todoPlan) : null;
+  const oneBatchMs = todoRequestTimeoutMs ?? todoTiming?.requestTimeoutMs ?? null;
+  const roomForPassMs =
+    overallCapMs == null || oneBatchMs == null
+      ? Infinity
+      : overallCapMs -
+        (now() - startedAt) -
+        deadlineMs -
+        (SLOW_ATTEMPTS * oneBatchMs + BACKOFF_MS[0]);
+  const passBudgetMs = Math.min(todoBudgetMs, roomForPassMs);
+  const plannedPassMs = todoTiming ? Math.min(todoTiming.budgetMs, todoBudgetMs) : 0;
+  const noRoomForPass =
+    Boolean(todoPlan) && todoPlan.candidates > 0 && passBudgetMs < plannedPassMs;
+  const runsTodoPass = isEnglish && !noRoomForPass;
+  let totalPasses = 1 + PROBES.length + SECTIONS.length + (runsTodoPass ? todoPlan.batches - 2 : 0);
   let donePasses = 0;
   let calls = 0;
+  let debriefStartedAt = startedAt;
 
   const beforePass = (phase) => {
     throwIfAborted(signal);
-    throwIfPastDeadline({ now, startedAt, deadlineMs, currentPass: donePasses, totalPasses });
+    throwIfPastDeadline({
+      now,
+      startedAt: debriefStartedAt,
+      deadlineMs,
+      currentPass: donePasses,
+      totalPasses,
+    });
+    throwIfPastDeadline({
+      now,
+      startedAt,
+      deadlineMs: overallCapMs,
+      currentPass: donePasses,
+      totalPasses,
+    });
     onProgress?.({ phase, done: donePasses, total: totalPasses });
   };
 
@@ -111,6 +167,36 @@ async function runMeetingDebrief({
     calls += 1;
     return runPass({ infer, prompt, options, sleep, signal });
   };
+
+  let todo = null;
+  let todoRows = [];
+  let commitmentsFromPass = false;
+  if (noRoomForPass) {
+    todo = { rows: [], stats: emptyTodoStats(todoPlan.candidates) };
+    todo.stats.unjudged = todoPlan.candidates;
+    todo.stats.fallbackReason = "no-room";
+  } else if (runsTodoPass) {
+    todo = await runTodoPass({
+      transcript,
+      recorderLabel,
+      inferPass,
+      now,
+      budgetMs: passBudgetMs,
+      requestTimeoutMs: oneBatchMs,
+      beforeBatch: () => {
+        throwIfAborted(signal);
+        onProgress?.({ phase: "todo", done: donePasses, total: totalPasses });
+      },
+      afterBatch: () => {
+        donePasses += 1;
+      },
+    });
+    todo.stats.fallbackReason = passFallbackReason(todo.stats);
+    commitmentsFromPass = todo.stats.fallbackReason === null;
+    if (!commitmentsFromPass) totalPasses += 2;
+    todoRows = todo.rows;
+    debriefStartedAt = now();
+  }
 
   beforePass("kind");
   let kind = UNCLASSIFIED_KIND;
@@ -128,8 +214,13 @@ async function runMeetingDebrief({
   donePasses += 1;
 
   const answers = {};
+  if (commitmentsFromPass) {
+    const analysisText = renderCommitmentsAnalysis(todoRows);
+    if (analysisText) answers[COMMITMENT_PROBE] = analysisText;
+  }
   let failedProbes = 0;
   for (const probe of PROBES) {
+    if (commitmentsFromPass && probe.name === COMMITMENT_PROBE) continue;
     if (appliesToKind(probe.when, kind)) {
       beforePass("probing");
       const { text } = await inferPass(
@@ -157,6 +248,16 @@ async function runMeetingDebrief({
   let unrestoredRecorderLabels = 0;
 
   for (const section of SECTIONS) {
+    if (commitmentsFromPass && section.name === COMMITMENTS_SECTION) {
+      const rows = restoreTo ? restoreRowsRecorder(todoRows, recorderLabel, restoreTo) : todoRows;
+      written.push({
+        name: section.name,
+        heading: section.heading,
+        body: renderCommitmentsBody(rows),
+        fromTodoPass: true,
+      });
+      continue;
+    }
     if (appliesToKind(section.when, kind)) {
       beforePass("writing");
       const { text } = await inferPass(
@@ -199,7 +300,7 @@ async function runMeetingDebrief({
     donePasses += 1;
   }
 
-  if (written.length === 0) {
+  if (written.every((section) => section.fromTodoPass)) {
     // Deliberately not LOCAL_MULTIPASS_FAILED, which the caller propagates. This
     // line is only reachable when every section failed GENUINELY -- a broken
     // server exhausts its retries inside runPass and throws from the first
@@ -211,7 +312,9 @@ async function runMeetingDebrief({
     });
   }
 
-  const consolidated = consolidateActionItems(written);
+  const consolidated = consolidateActionItems(written, {
+    stripDuplicatesOnly: commitmentsFromPass,
+  });
 
   return {
     text: consolidated.sections
@@ -231,6 +334,8 @@ async function runMeetingDebrief({
     misattributedQuotes,
     restoredRecorderLabels,
     unrestoredRecorderLabels,
+    todoStats: todo ? todo.stats : null,
+    commitmentsSource: commitmentsFromPass ? "pass" : "legacy",
     removedActionItems: consolidated.removedActionItems,
     dedupedCommitments: consolidated.dedupedCommitments,
   };

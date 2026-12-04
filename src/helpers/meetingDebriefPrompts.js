@@ -375,6 +375,7 @@ function renderDebriefTranscript(segments) {
   for (const segment of orderedByTimestamp(segments)) {
     const text = String(segment?.text ?? "")
       .replace(FILLER_PATTERN, "")
+      .replace(/\s*[\r\n\u2028\u2029]+\s*/g, " ")
       .trim();
     if (!text) continue;
     const label = String(segment?.label ?? "").trim();
@@ -467,6 +468,7 @@ module.exports = {
   EVALUATION_KINDS,
   INSTRUCTION_LEAK_LABELS,
   appliesToKind,
+  neutraliseMarkers,
   gapsInstruction,
   KIND_MAX_TOKENS,
   KIND_TEMPERATURE,

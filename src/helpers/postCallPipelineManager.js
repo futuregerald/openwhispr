@@ -45,6 +45,8 @@ const {
   topicsInstruction,
 } = require("./meetingDebriefPrompts");
 const { runMeetingDebrief, DEBRIEF_DEFAULT_DEADLINE_MS } = require("./meetingDebriefRunner");
+const { planTodoPass, todoPassTiming } = require("./todoPass");
+const { isEnglishTranscript } = require("./todoPassPrompts");
 
 const STEP_ORDER = ["retranscribe", "splitCalls", "classify", "title", "notes"];
 
@@ -1241,6 +1243,11 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
       return null;
     }
 
+    const debriefTranscript = renderDebriefTranscript(debriefSegments);
+    const todoTiming = isEnglishTranscript(debriefTranscript)
+      ? todoPassTiming(planTodoPass(debriefTranscript, recorderLabel))
+      : null;
+
     let reportedSubStage = null;
     try {
       const result = await runMeetingDebrief({
@@ -1248,9 +1255,12 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
           this._inference.processText(prompt, {
             ...config,
             ...options,
-            requestTimeoutMs: timing.requestTimeoutMs,
+            requestTimeoutMs: options?.requestTimeoutMs ?? timing.requestTimeoutMs,
           }),
         deadlineMs: timing.deadlineMs,
+        overallCapMs: NOTES_TOTAL_BUDGET_MS - NOTES_CHUNKED_RESERVE_MS,
+        todoBudgetMs: todoTiming?.budgetMs,
+        todoRequestTimeoutMs: todoTiming?.requestTimeoutMs,
         prepared,
         meetingTypeTemplate,
         userContextBlock: contextBlock,
@@ -1268,6 +1278,7 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
           noteId,
           kind: result.kind,
           calls: result.calls,
+          todoPass: result.todoStats,
           skipped: result.skipped,
           failedProbes: result.failedProbes,
           unverifiedQuotes: result.unverifiedQuotes,

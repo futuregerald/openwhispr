@@ -5,6 +5,7 @@ const {
   parseChecklistItem,
   isDuplicateItem,
   isExactDuplicate,
+  isCrossSectionDuplicate,
   jaccard,
 } = require("../../src/helpers/checklistItems");
 
@@ -96,4 +97,116 @@ test("a marked word on only one side blocks a duplicate in either order", () => 
 test("a citation with four-digit minutes is read", () => {
   const item = parseChecklistItem("- [ ] **You:** send the doc [1012:34]");
   assert.deepEqual([...item.stamps], ["1012:34"]);
+});
+
+const item = (line) => parseChecklistItem(line);
+
+test("cross-section matching ignores the deadline and the confidence the item carries", () => {
+  const a = item("- [ ] **Speaker 4:** set up the product ticket — next week — High [10:23]");
+  const b = item("- [ ] **Speaker 4:** set up the product ticket [10:40] — Low (a guess)");
+  assert.equal(isDuplicateItem(a, b), false, "the ordinary matcher is thrown by the extra words");
+  assert.equal(isCrossSectionDuplicate(a, b), true);
+});
+
+test("cross-section matching treats the same owner at the same stamp as one commitment", () => {
+  const a = item("- [ ] **Dana:** send the pricing deck [12:04] — High");
+  const b = item("- [ ] **Dana:** forward the pricing deck over to them [12:04]");
+  assert.equal(isCrossSectionDuplicate(a, b), true);
+});
+
+test("cross-section matching keeps apart different owners, different actions and different names", () => {
+  const owner = item("- [ ] **Dana:** send the pricing deck [12:04]");
+  assert.equal(
+    isCrossSectionDuplicate(owner, item("- [ ] **Alain:** send the pricing deck [12:04]")),
+    false
+  );
+  assert.equal(
+    isCrossSectionDuplicate(owner, item("- [ ] **Dana:** book the review room [13:10]")),
+    false
+  );
+  assert.equal(
+    isCrossSectionDuplicate(
+      item("- [ ] **Dana:** send the invoice to Acme [12:04]"),
+      item("- [ ] **Dana:** send the invoice to Beta [14:20]")
+    ),
+    false
+  );
+});
+
+test("cross-section matching needs a shared stamp from two owners that are both known", () => {
+  const a = item("- [ ] send the pricing deck [12:04]");
+  const b = item("- [ ] **Dana:** forward the pricing deck over to them [12:04]");
+  assert.equal(isCrossSectionDuplicate(a, b), false);
+});
+
+test("same owner and same stamp are duplicates only when the action words overlap", () => {
+  const pass = parseChecklistItem("- [ ] **Dana:** send the pricing to the team [01:00] — High");
+  const other = parseChecklistItem("- [ ] **Dana:** book the review room for Tuesday [01:00]");
+  const same = parseChecklistItem("- [ ] **Dana:** send the pricing sheet [01:00]");
+  const looser = parseChecklistItem("- [ ] **Dana:** the pricing team question [01:00]");
+  assert.equal(isCrossSectionDuplicate(pass, other), false);
+  assert.equal(isCrossSectionDuplicate(pass, same), true);
+  assert.equal(isCrossSectionDuplicate(pass, looser), true);
+});
+
+test("a shared stopword alone does not make a same-owner same-stamp pair duplicates", () => {
+  const a = parseChecklistItem("- [ ] **Dana:** send it to the team [01:00]");
+  const b = parseChecklistItem("- [ ] **Dana:** book a room for the review [01:00]");
+  assert.equal(isCrossSectionDuplicate(a, b), false);
+});
+
+test("a stopword-only overlap is not a duplicate", () => {
+  const a = parseChecklistItem("- [ ] **Dana:** to the pricing [01:00]");
+  const b = parseChecklistItem("- [ ] **Dana:** to the budget [01:00]");
+  assert.equal(isCrossSectionDuplicate(a, b), false);
+});
+
+test("pronoun and preposition overlap alone is not a duplicate", () => {
+  assert.equal(
+    isCrossSectionDuplicate(
+      item("- [ ] **Dana:** send it to them [01:00]"),
+      item("- [ ] **Dana:** walk them through it [01:00]")
+    ),
+    false
+  );
+});
+
+test("one shared content word with a low content Jaccard is not a duplicate", () => {
+  assert.equal(
+    isCrossSectionDuplicate(
+      item("- [ ] **Dana:** send the contract [05:00]"),
+      item("- [ ] **Dana:** ask legal to review the contract [05:00]")
+    ),
+    false
+  );
+});
+
+test("two shared content words at the same stamp are a duplicate", () => {
+  assert.equal(
+    isCrossSectionDuplicate(
+      item("- [ ] **Dana:** send the pricing sheet to the team [01:00]"),
+      item("- [ ] **Dana:** the pricing team question [01:00]")
+    ),
+    true
+  );
+});
+
+test("a content Jaccard of 0.5 is a duplicate even with one shared word", () => {
+  assert.equal(
+    isCrossSectionDuplicate(
+      item("- [ ] **Dana:** pricing review [01:00]"),
+      item("- [ ] **Dana:** pricing [01:00]")
+    ),
+    true
+  );
+});
+
+test("the restated sub-list shape still dedupes", () => {
+  assert.equal(
+    isCrossSectionDuplicate(
+      item("- [ ] **You:** You committed to discuss the pricing with Dorian [104:29]"),
+      item("- [ ] **You:** discuss the pricing with Dorian [104:29]")
+    ),
+    true
+  );
 });
