@@ -598,6 +598,176 @@ class IPCHandlers {
     return buildSpeakerMappings(this.databaseManager, noteId);
   }
 
+  _splitReviewLabeler(noteId) {
+    const { resolveSpeaker } = require("./transcriptFormatter");
+    const mappings = this._buildSpeakerMappings(noteId);
+    return (segment) => resolveSpeaker(segment || {}, mappings);
+  }
+
+  _splitReviewInference() {
+    if (this._splitReviewInfer) return this._splitReviewInfer;
+    return (prompt, modelId, options) =>
+      require("../services/localReasoningBridge").default.processText(prompt, modelId, options);
+  }
+
+  _splitReviewModelDownloaded(modelId) {
+    if (this._splitReviewIsModelDownloaded) return this._splitReviewIsModelDownloaded(modelId);
+    return require("./modelManagerBridge").default.isModelDownloaded(modelId);
+  }
+
+  _cancelSplitReview(reviewId) {
+    const review = this._splitReviews?.get(reviewId);
+    if (!review) return false;
+    review.controller.abort();
+    review.detach();
+    this._splitReviews.delete(reviewId);
+    return true;
+  }
+
+  _stopSplitReview(reviewId) {
+    const review = this._splitReviews?.get(reviewId);
+    if (!review) return false;
+    review.run.stop();
+    return true;
+  }
+
+  _resumeSplitReview(reviewId) {
+    const review = this._splitReviews?.get(reviewId);
+    return Boolean(review && review.run.resume());
+  }
+
+  _watchSplitReviewSender(sender, reviewId) {
+    if (!sender || typeof sender.on !== "function") return () => {};
+    const onNavigate = (event, _url, isInPlace, isMainFrame) => {
+      const mainFrame = isMainFrame ?? event?.isMainFrame;
+      const inPlace = isInPlace ?? event?.isSameDocument;
+      if (mainFrame && !inPlace) this._cancelSplitReview(reviewId);
+    };
+    const onDestroyed = () => this._cancelSplitReview(reviewId);
+    sender.on("did-start-navigation", onNavigate);
+    sender.once("destroyed", onDestroyed);
+    return () => {
+      if (typeof sender.isDestroyed === "function" && sender.isDestroyed()) return;
+      sender.removeListener("did-start-navigation", onNavigate);
+      sender.removeListener("destroyed", onDestroyed);
+    };
+  }
+
+  _titleIsGenerated(note) {
+    return (
+      note?.title_generated_hash != null &&
+      digestGeneratedNotes(note.title ?? "") === note.title_generated_hash
+    );
+  }
+
+  _cancelSplitReviewsOf(noteId) {
+    for (const [reviewId, review] of this._splitReviews ?? []) {
+      if (review.noteId === noteId) this._cancelSplitReview(reviewId);
+    }
+  }
+
+  async _startSplitReview(sender, noteId) {
+    this._splitReviews = this._splitReviews || new Map();
+    this._cancelSplitReviewsOf(noteId);
+
+    const note = this.databaseManager.getNote(noteId);
+    if (!note) return { success: false, reason: "note-not-found" };
+
+    const { prepareSplitReview } = require("./splitReviewSession.js");
+    const { createdAtAnchorMsOf } = require("./noteCallSplit.js");
+    const { resolveReviewModel, createSplitReviewRun } = require("./splitReviewRunner.js");
+    const { MainProcessInference } = require("./mainProcessInference");
+
+    const labelOf = this._splitReviewLabeler(noteId);
+    const clockMs = Number.isFinite(note.transcript_origin_ms)
+      ? note.transcript_origin_ms
+      : createdAtAnchorMsOf(note);
+    const prepared = await prepareSplitReview({ note, labelOf, clockMs });
+    if (!prepared.safety.ok || !prepared.segments) {
+      return {
+        success: true,
+        reviewId: null,
+        candidates: [],
+        control: null,
+        modelAvailable: false,
+        unavailableReason: "unsafe",
+        safety: prepared.safety,
+        clockMs: Number.isFinite(clockMs) ? clockMs : null,
+        titleRegenerates: this._titleIsGenerated(note),
+      };
+    }
+
+    const model = await resolveReviewModel({
+      env: process.env,
+      resolveProvider: (provider, modelId) =>
+        MainProcessInference.resolveProvider(provider, modelId),
+      isModelDownloaded: (modelId) => this._splitReviewModelDownloaded(modelId),
+    });
+
+    this._splitReviewCounter = (this._splitReviewCounter || 0) + 1;
+    const reviewId = `split-review-${noteId}-${Date.now()}-${this._splitReviewCounter}`;
+    const controller = new AbortController();
+    const send = (payload) => {
+      if (!sender || (typeof sender.isDestroyed === "function" && sender.isDestroyed())) return;
+      sender.send("split-review-progress", payload);
+    };
+    const run = createSplitReviewRun({
+      reviewId,
+      model,
+      control: prepared.controlSeam,
+      seams: prepared.seams,
+      infer: this._splitReviewInference(),
+      signal: controller.signal,
+      onEvent: send,
+    });
+    this._splitReviews.set(reviewId, {
+      noteId,
+      controller,
+      run,
+      identity: prepared.identity,
+      labelOf,
+      known: new Map(prepared.seams.map((seam) => [seam.lineIndex, seam.candidate])),
+      detach: () => {},
+    });
+    this._splitReviews.get(reviewId).detach = this._watchSplitReviewSender(sender, reviewId);
+
+    setImmediate(() => {
+      run
+        .start()
+        .catch((error) =>
+          debugLogger.warn("Split review run failed", { noteId, error: error.message }, "meeting")
+        );
+    });
+
+    return {
+      success: true,
+      reviewId,
+      candidates: prepared.candidates,
+      control: prepared.control ? { lineIndex: prepared.control.lineIndex } : null,
+      modelAvailable: model.available,
+      unavailableReason: model.available ? null : model.reason,
+      safety: prepared.safety,
+      clockMs: Number.isFinite(clockMs) ? clockMs : null,
+      titleRegenerates: this._titleIsGenerated(note),
+    };
+  }
+
+  async _checkSplitReviewSeam(reviewId, lineIndex) {
+    const review = this._splitReviews?.get(reviewId);
+    if (!review) return { success: false, reason: "review-not-found" };
+    const { seamForLine } = require("./splitReviewSession.js");
+    const found = await seamForLine({
+      note: this.databaseManager.getNote(review.noteId),
+      lineIndex,
+      labelOf: review.labelOf,
+      identity: review.identity,
+      known: review.known.get(lineIndex),
+    });
+    if (found.refusal) return { success: false, reason: found.refusal };
+    if (!review.run.check(found.seam)) return { success: false, reason: "model-unavailable" };
+    return { success: true, window: found.window };
+  }
+
   _parseNonSelfParticipants(participantsJson) {
     if (!participantsJson) return [];
     let participants;
@@ -7654,20 +7824,52 @@ class IPCHandlers {
       return scanNoteCallBoundaries({ databaseManager: this.databaseManager, noteId });
     });
 
-    ipcMain.handle("split-note-calls", async (_event, noteId, cuts) => {
+    ipcMain.handle("split-review-start", async (event, noteId) =>
+      this._startSplitReview(event?.sender, noteId)
+    );
+
+    ipcMain.handle("split-review-check", async (_event, reviewId, lineIndex) =>
+      this._checkSplitReviewSeam(reviewId, lineIndex)
+    );
+
+    ipcMain.handle("split-review-cancel", async (_event, reviewId) => ({
+      success: this._cancelSplitReview(reviewId),
+    }));
+
+    ipcMain.handle("split-review-stop", async (_event, reviewId) => ({
+      success: this._stopSplitReview(reviewId),
+    }));
+
+    ipcMain.handle("split-review-resume", async (_event, reviewId) => ({
+      success: this._resumeSplitReview(reviewId),
+    }));
+
+    ipcMain.handle("split-note-calls", async (_event, noteId, cuts, options = {}) => {
       if (this.backgroundJobQueue.hasActivePostCallJob(noteId)) {
         return { success: false, reason: "pipeline-running" };
       }
+      this._cancelSplitReviewsOf(noteId);
+      const firstTitle = typeof options?.firstTitle === "string" ? options.firstTitle.trim() : "";
+      const parentTitleWasGenerated = this._titleIsGenerated(this.databaseManager.getNote(noteId));
       const { splitNoteCalls } = require("./noteCallSplit.js");
       const result = await splitNoteCalls({
         databaseManager: this.databaseManager,
         noteId,
         cuts: Array.isArray(cuts) ? cuts : null,
+        firstTitle,
         onNoteCreated: (note) => this._notifyNoteCreated(note),
         onNoteChanged: (note) => this._notifyNoteChanged(note),
       });
       const childNoteIds = result.childNoteIds ?? [];
       if (childNoteIds.length === 0) return result;
+
+      if (result.success && firstTitle === "" && parentTitleWasGenerated) {
+        this.backgroundJobQueue.enqueueKind(
+          `regenerate-title-${result.parentNoteId}`,
+          JOB_KINDS.REGENERATE_TITLE,
+          { noteId: result.parentNoteId }
+        );
+      }
 
       const dismissedNoteIds = result.dismissedNoteIds ?? [];
       for (const id of dismissedNoteIds) this._notifyNoteChanged(this.databaseManager.getNote(id));

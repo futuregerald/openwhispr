@@ -5,7 +5,7 @@ const stampOf = (segment) => {
   return Number.isFinite(stamp) ? stamp : Number.POSITIVE_INFINITY;
 };
 
-const timeOrder = (segments) =>
+export const timeOrder = (segments) =>
   segments
     .map((segment, index) => ({ index, stamp: stampOf(segment) }))
     .sort((left, right) => left.stamp - right.stamp || left.index - right.index);

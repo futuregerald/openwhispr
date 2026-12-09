@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.48.0] - 2026-12-07
+
+### Added
+
+- Split… on any meeting note, from the note's header or from its "…" menu in
+  the list. OpenWhispr finds the places in the transcript where one call may
+  end and another begin (a long silence, a goodbye, a greeting, different
+  people talking), and the local AI checks each one, showing the words it
+  based its answer on. You tick the places to cut, and one recording becomes
+  as many notes as you need, up to 17.
+- Next to each place you see the AI's answer and the words it based it on,
+  but the AI never ticks a place for you: you choose. Places found by the
+  existing call detection still start ticked, and stay ticked unless you
+  untick them.
+- Nothing is split until you confirm, and the confirmation lists exactly where
+  the cuts will go and which suggested places stay inside the recording.
+- Give each new note a title as you split, or leave it blank and one is
+  written for you. The AI suggests one you can use with a click. Renaming the
+  first part is optional too; if its title was written by the AI, a new one is
+  written for what is left.
+- Add a cut at any line yourself, and ask the AI to check it.
+- Works without the AI too: if no local model is set up for notes, you still
+  get the places found in the transcript, just not the AI's opinion on them.
+  The check runs on your computer, one place at a time, so dictation never
+  waits for more than one of them. If the AI is busy writing notes, places it
+  could not get to are marked "Not checked" with a button to check again.
+
+### Fixed
+
+- Splitting into too many parts, or with nothing ticked, now says so instead
+  of showing a generic error.
+
 ## [1.47.0] - 2026-12-04
 
 ### Security

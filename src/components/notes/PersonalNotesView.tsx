@@ -284,6 +284,18 @@ export default function PersonalNotesView({
     };
   }, [meetingStateKey]);
 
+  const [splitRequest, setSplitRequest] = useState<{ noteId: number; nonce: number } | null>(null);
+  const splitNonceRef = useRef(0);
+  const handleSplitFromList = useCallback(
+    (noteId: number) => {
+      setActiveNoteId(noteId);
+      splitNonceRef.current += 1;
+      setSplitRequest({ noteId, nonce: splitNonceRef.current });
+    },
+    [setActiveNoteId]
+  );
+  const handleSplitRequestHandled = useCallback(() => setSplitRequest(null), []);
+
   // Retries just the step that failed. "Reprocess all meetings" re-runs
   // everything from re-transcription and overwrites every existing note, so it
   // was never a way to fix one meeting.
@@ -1043,6 +1055,8 @@ export default function PersonalNotesView({
                     pipelineEntries[note.id]?.awaitingSplit === true
                   }
                   onRetryPipeline={handleRetryPipeline}
+                  onSplit={handleSplitFromList}
+                  isRecording={isTranscribing && recordingNoteId === note.id}
                 />
               ))
             )}
@@ -1105,6 +1119,8 @@ export default function PersonalNotesView({
               folders={folders}
               onMoveToFolder={handleMoveToFolder}
               onCreateFolderAndMove={handleCreateFolderAndMove}
+              splitRequest={splitRequest}
+              onSplitRequestHandled={handleSplitRequestHandled}
               actionProcessingState={actionProcessingState}
               actionCurrentPass={actionCurrentPass}
               actionTotalPasses={actionTotalPasses}

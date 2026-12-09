@@ -1137,6 +1137,130 @@ test("more cuts than the cap are refused instead of being split part way", async
   assert.equal(result.reason, "too-many-parts");
 });
 
+// ── Titles chosen in the review ─────────────────────────────────────────────
+
+const titledCut = (segments, lineIndex, title) => ({ ...cutAt(segments, lineIndex), title });
+
+test("each new note gets the title of the cut it starts at, and an empty title stays empty", async () => {
+  const { databaseManager } = setup();
+  const segments = weldedSegments(4);
+  const noteId = seedNote(databaseManager, { segments, title: "Whole morning" });
+
+  const result = await invoke(
+    "split-note-calls",
+    noteId,
+    [
+      titledCut(segments, SEGMENTS_PER_CALL * 3, "Vendor call"),
+      titledCut(segments, SEGMENTS_PER_CALL, "  Hiring sync  "),
+      titledCut(segments, SEGMENTS_PER_CALL * 2, ""),
+    ],
+    { firstTitle: "" }
+  );
+
+  assert.equal(result.success, true);
+  assert.equal(result.childNoteIds.length, 3);
+  const firstLines = result.childNoteIds.map(
+    (id) => JSON.parse(databaseManager.getNote(id).transcript)[0].id
+  );
+  const titles = result.childNoteIds.map((id) => databaseManager.getNote(id).title);
+  assert.deepEqual(firstLines, ["seg-1-0", "seg-2-0", "seg-3-0"]);
+  assert.deepEqual(titles, ["Hiring sync", "", "Vendor call"]);
+  assert.equal(databaseManager.getNote(noteId).title, "Whole morning");
+});
+
+test("titles follow their lines on a transcript stored out of time order", async () => {
+  const { databaseManager } = setup();
+  const segments = weldedSegments(3).reverse();
+  const noteId = seedNote(databaseManager, { segments });
+  const lineOf = (id) => segments.findIndex((segment) => segment.id === id);
+
+  const result = await invoke("split-note-calls", noteId, [
+    titledCut(segments, lineOf("seg-2-0"), "Third call"),
+    titledCut(segments, lineOf("seg-1-0"), "Second call"),
+  ]);
+
+  assert.equal(result.success, true);
+  for (const id of result.childNoteIds) {
+    const child = databaseManager.getNote(id);
+    const firstInTime = JSON.parse(child.transcript).reduce((best, line) =>
+      line.timestamp < best.timestamp ? line : best
+    );
+    assert.equal(child.title, firstInTime.id === "seg-1-0" ? "Second call" : "Third call");
+  }
+});
+
+test("the first title renames the part before the first cut", async () => {
+  const { databaseManager } = setup();
+  const segments = weldedSegments(2);
+  const noteId = seedNote(databaseManager, { segments, title: "Whole morning" });
+
+  await invoke("split-note-calls", noteId, [cutAt(segments, SEGMENTS_PER_CALL)], {
+    firstTitle: "  Standup  ",
+  });
+
+  assert.equal(databaseManager.getNote(noteId).title, "Standup");
+});
+
+test("a first title longer than the limit is cut to it in the main process", async () => {
+  const { databaseManager } = setup();
+  const segments = weldedSegments(2);
+  const noteId = seedNote(databaseManager, { segments, title: "Whole morning" });
+
+  await invoke("split-note-calls", noteId, [cutAt(segments, SEGMENTS_PER_CALL)], {
+    firstTitle: "y".repeat(900),
+  });
+
+  assert.equal(databaseManager.getNote(noteId).title, "y".repeat(200));
+});
+
+test("the duplicate-cut refusal has a message", async () => {
+  const { splitFailureKey } = await import("../../src/helpers/lineSplit.js");
+
+  assert.notEqual(splitFailureKey("duplicate-cut"), "notes.callSplit.failedUnknown");
+});
+
+test("a machine-written parent title left blank is written again for what is left", async () => {
+  const { databaseManager, enqueued } = setup();
+  const { digestGeneratedNotes } = require("../../src/helpers/generatedNotesDigest.js");
+  const segments = weldedSegments(2);
+  const noteId = seedNote(databaseManager, { segments, title: "Generated title" });
+  databaseManager.setTitleGeneratedHash(noteId, digestGeneratedNotes("Generated title"));
+
+  await invoke("split-note-calls", noteId, [cutAt(segments, SEGMENTS_PER_CALL)], {
+    firstTitle: "",
+  });
+
+  assert.ok(
+    enqueued.some((job) => job.kind === "regenerate-title" && job.payload.noteId === noteId)
+  );
+  assert.ok(
+    enqueued.some((job) => job.kind === "regenerate-notes" && job.payload.noteId === noteId)
+  );
+});
+
+test("a title the user wrote, or a first title given, is never written again", async () => {
+  const { databaseManager, enqueued } = setup();
+  const { digestGeneratedNotes } = require("../../src/helpers/generatedNotesDigest.js");
+  const segments = weldedSegments(2);
+  const typed = seedNote(databaseManager, { segments, title: "My own title" });
+  const named = seedNote(databaseManager, { segments, title: "Generated title" });
+  databaseManager.setTitleGeneratedHash(named, digestGeneratedNotes("Generated title"));
+
+  await invoke("split-note-calls", typed, [cutAt(segments, SEGMENTS_PER_CALL)], { firstTitle: "" });
+  await invoke("split-note-calls", named, [cutAt(segments, SEGMENTS_PER_CALL)], {
+    firstTitle: "Standup",
+  });
+
+  assert.ok(!enqueued.some((job) => job.kind === "regenerate-title"));
+});
+
+test("the review's refusals have their own messages", async () => {
+  const { splitFailureKey } = await import("../../src/helpers/lineSplit.js");
+
+  assert.equal(splitFailureKey("too-many-parts"), "notes.callSplit.failedTooManyParts");
+  assert.equal(splitFailureKey("no-cuts-chosen"), "notes.callSplit.failedNoCuts");
+});
+
 // ── The clock a child's relative stamps count from ──────────────────────────
 
 const relativeChildOf = async (databaseManager, handlerChannel, args) => {

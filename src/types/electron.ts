@@ -1,5 +1,61 @@
 import type { TinfoilCatalogModel } from "../models/tinfoilModels";
 
+export interface SplitReviewLine {
+  lineIndex: number;
+  offsetSeconds: number;
+  label: string;
+  text: string;
+}
+
+export interface SplitReviewWindow {
+  before: SplitReviewLine[];
+  after: SplitReviewLine[];
+}
+
+export interface SplitReviewCandidate {
+  position: number;
+  lineIndex: number;
+  text: string;
+  atSeconds: number;
+  atMs: number | null;
+  gapSeconds: number;
+  reasons: string[];
+  score: number;
+  detected: boolean;
+  contentBacked: boolean;
+  window: SplitReviewWindow | null;
+}
+
+export interface SplitReviewStartResult {
+  success: boolean;
+  reason?: string;
+  reviewId?: string | null;
+  candidates?: SplitReviewCandidate[];
+  control?: { lineIndex: number } | null;
+  modelAvailable?: boolean;
+  unavailableReason?: string | null;
+  safety?: { ok: boolean; reason?: string };
+  clockMs?: number | null;
+  titleRegenerates?: boolean;
+}
+
+export type SplitReviewSeamState = "checking" | "done" | "not-checked";
+
+export interface SplitReviewProgress {
+  reviewId: string;
+  lineIndex?: number;
+  state?: SplitReviewSeamState;
+  verdict?: "yes" | "no" | "unsure";
+  quoteBefore?: string | null;
+  quoteAfter?: string | null;
+  title?: string | null;
+  evidence?: boolean;
+  modelMayTick?: boolean;
+  control?: "pending" | "passed" | "failed" | "not-run" | "too-short";
+  finished?: "complete" | "cancelled" | "model-unavailable" | "busy";
+  controlFailed?: boolean;
+}
+
 export type LocalTranscriptionProvider = "whisper" | "nvidia";
 
 export type InferenceMode = "providers" | "local" | "self-hosted";
@@ -502,7 +558,8 @@ declare global {
       }>;
       splitNoteCalls?: (
         noteId: number,
-        cuts?: Array<{ lineIndex: number; expectedText?: string }>
+        cuts?: Array<{ lineIndex: number; expectedText?: string; title?: string }>,
+        options?: { firstTitle?: string }
       ) => Promise<{
         success: boolean;
         parentNoteId?: number;
@@ -523,6 +580,15 @@ declare global {
         safetyReason?: string;
         error?: string;
       }>;
+      splitReviewStart?: (noteId: number) => Promise<SplitReviewStartResult>;
+      splitReviewCheck?: (
+        reviewId: string,
+        lineIndex: number
+      ) => Promise<{ success: boolean; reason?: string; window?: SplitReviewWindow }>;
+      splitReviewCancel?: (reviewId: string) => Promise<{ success: boolean }>;
+      splitReviewStop?: (reviewId: string) => Promise<{ success: boolean }>;
+      splitReviewResume?: (reviewId: string) => Promise<{ success: boolean }>;
+      onSplitReviewProgress?: (callback: (event: SplitReviewProgress) => void) => () => void;
       dismissNoteCallSplit?: (noteId: number) => Promise<{ success: boolean; error?: string }>;
       getNoteRetrySteps?: (noteIds: number[]) => Promise<{
         success: boolean;
