@@ -5,7 +5,7 @@ const load = () => import("../../src/helpers/callSplitBannerState.js");
 
 const note = (extra = {}) => ({ call_split_dismissed: 0, enhanced_content: null, ...extra });
 const cuts = (...contentBacked) => contentBacked.map((value) => ({ contentBacked: value }));
-const safe = { ok: true };
+const enabled = { kind: "enabled" };
 
 const state = async (overrides = {}) => {
   const { callSplitBannerState } = await load();
@@ -13,8 +13,7 @@ const state = async (overrides = {}) => {
     note: note(),
     callCount: 2,
     cuts: cuts(true),
-    pipelineRunning: false,
-    safety: safe,
+    entry: enabled,
     ...overrides,
   });
 };
@@ -46,20 +45,90 @@ test("notes that already exist make it the ordinary banner, however the boundary
   assert.equal(result.waiting, false);
 });
 
-test("a running pipeline disables Split with a reason the banner can show", async () => {
-  const result = await state({ pipelineRunning: true });
-
-  assert.equal(result.disabledReason, "transcript-not-ready");
+test("the banner's Split follows the same entry state as the header Split…", async () => {
+  assert.equal((await state({ entry: enabled })).disabledReason, null);
+  assert.equal(
+    (await state({ entry: { kind: "disabled", reason: "transcript-not-ready" } })).disabledReason,
+    "transcript-not-ready"
+  );
+  assert.equal(
+    (await state({ entry: { kind: "disabled", reason: "unsafe" } })).disabledReason,
+    "unsafe"
+  );
+  assert.equal((await state({ entry: { kind: "hidden" } })).disabledReason, "transcript-not-ready");
 });
 
-test("timing that is not anchored yet reads as the transcript not being ready", async () => {
-  const result = await state({ safety: { ok: false, reason: "pending" } });
+// ── The Split… entry points ─────────────────────────────────────────────────
 
-  assert.equal(result.disabledReason, "transcript-not-ready");
+const meeting = (extra = {}) => ({
+  note_type: "meeting",
+  transcript: JSON.stringify([
+    { text: "a", timestamp: 0 },
+    { text: "b", timestamp: 10 },
+  ]),
+  transcript_origin_ms: null,
+  ...extra,
 });
 
-test("timing that cannot be cut reliably says so", async () => {
-  const result = await state({ safety: { ok: false, reason: "missing-timestamps" } });
+const entry = async (overrides = {}) => {
+  const { splitEntryState } = await load();
+  return splitEntryState({ note: meeting(), isRecording: false, pipeline: null, ...overrides });
+};
 
-  assert.equal(result.disabledReason, "unsafe");
+test("the Split… entry is offered on a meeting note with a transcript", async () => {
+  assert.deepEqual(await entry(), { kind: "enabled" });
+});
+
+test("the Split… entry is hidden while recording, on a non-meeting note and with no transcript", async () => {
+  assert.deepEqual(await entry({ isRecording: true }), { kind: "hidden" });
+  assert.deepEqual(await entry({ note: meeting({ note_type: "personal" }) }), { kind: "hidden" });
+  assert.deepEqual(await entry({ note: meeting({ transcript: "" }) }), { kind: "hidden" });
+});
+
+test("the Split… entry waits for the transcript while the pipeline is at or before splitting", async () => {
+  for (const pipeline of [
+    { currentStep: "pipeline", currentStatus: "running" },
+    { currentStep: "retranscribe", currentStatus: "running" },
+    { currentStep: "retranscribe", currentStatus: "complete" },
+    { currentStep: "splitCalls", currentStatus: "running" },
+  ]) {
+    assert.deepEqual(
+      await entry({ pipeline }),
+      { kind: "disabled", reason: "transcript-not-ready" },
+      JSON.stringify(pipeline)
+    );
+  }
+});
+
+test("the Split… entry stays open while the pipeline writes notes, and after it failed", async () => {
+  for (const pipeline of [
+    { currentStep: "notes", currentStatus: "running" },
+    { currentStep: "title", currentStatus: "running" },
+    { currentStep: "splitCalls", currentStatus: "skipped" },
+    { currentStep: "retranscribe", currentStatus: "error" },
+    { currentStep: "pipeline", currentStatus: "complete" },
+  ]) {
+    assert.deepEqual(await entry({ pipeline }), { kind: "enabled" }, JSON.stringify(pipeline));
+  }
+});
+
+test("the Split… entry is disabled with a reason when the timing cannot be split", async () => {
+  const pending = meeting({
+    transcript: JSON.stringify([
+      { text: "a", timestamp: 1790870467607 },
+      { text: "b", timestamp: 1790870477607 },
+    ]),
+  });
+  const negative = meeting({
+    transcript: JSON.stringify([
+      { text: "a", timestamp: -5 },
+      { text: "b", timestamp: 10 },
+    ]),
+  });
+
+  assert.deepEqual(await entry({ note: pending }), {
+    kind: "disabled",
+    reason: "transcript-not-ready",
+  });
+  assert.deepEqual(await entry({ note: negative }), { kind: "disabled", reason: "unsafe" });
 });

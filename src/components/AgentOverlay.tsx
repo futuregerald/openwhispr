@@ -29,7 +29,7 @@ export default function AgentOverlay() {
     },
   });
 
-  const { agentState } = streaming;
+  const { agentState, cancelStream } = streaming;
 
   useEffect(() => {
     agentStateRef.current = agentState;
@@ -144,12 +144,13 @@ export default function AgentOverlay() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        cancelStream();
         window.electronAPI?.hideAgentOverlay?.();
       }
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [cancelStream]);
 
   useEffect(() => {
     const unsubStart = window.electronAPI?.onAgentStartRecording?.(() => {
@@ -183,8 +184,9 @@ export default function AgentOverlay() {
   }, [persistenceNewChat, streaming]);
 
   const handleClose = useCallback(() => {
+    cancelStream();
     window.electronAPI?.hideAgentOverlay?.();
-  }, []);
+  }, [cancelStream]);
 
   return (
     <div className="agent-overlay-window w-screen h-screen bg-transparent relative">

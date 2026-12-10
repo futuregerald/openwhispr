@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import ReasoningService, { type AgentStreamChunk } from "../../services/ReasoningService";
 import { isEnterpriseProvider } from "../../models/ModelRegistry";
 import { getSettings } from "../../stores/settingsStore";
-import { getAgentSystemPrompt } from "../../config/prompts";
+import { getAgentSystemPrompt, type ChatNoteContext } from "../../config/prompts";
+import { createFenceToken } from "../../helpers/promptFence.js";
 import {
   fitUserContextBlock,
   budgetTokensForContext,
@@ -11,7 +12,13 @@ import {
   CHARS_PER_TOKEN,
 } from "../../helpers/userContextBlock.js";
 import { createToolRegistry } from "../../services/tools";
-import type { ToolRegistry } from "../../services/tools/ToolRegistry";
+import {
+  DECLINED_RESULT,
+  STOPPED_RESULT,
+  type ToolRegistry,
+  type ConfirmationHandler,
+} from "../../services/tools/ToolRegistry";
+import { toolConfirmations, settleStoppedSearches } from "../../helpers/toolConfirmation.js";
 import type { Message, AgentState, ToolCallInfo } from "./types";
 
 const RAG_NOTE_LIMIT = 5;
@@ -24,24 +31,27 @@ function estimateModelSizeB(modelId: string): number {
   return match ? parseFloat(match[1]) : 0;
 }
 
-async function buildRAGContext(userText: string): Promise<string> {
-  if (!window.electronAPI?.semanticSearchNotes) return "";
+async function buildRAGContext(userText: string): Promise<ChatNoteContext["rag"]> {
+  if (!window.electronAPI?.semanticSearchNotes) return [];
   try {
     const results = await window.electronAPI.semanticSearchNotes(userText, RAG_NOTE_LIMIT);
-    if (!results || results.length === 0) return "";
+    if (!results || results.length === 0) return [];
 
     const snippets = await Promise.all(
       results.map(async (r: { id: number; title: string; score?: number }) => {
         const note = await window.electronAPI.getNote(r.id);
         if (!note) return null;
-        const content = (note.content || "").slice(0, RAG_NOTE_SNIPPET_LENGTH);
-        return `<note id="${note.id}" title="${note.title}">\n${content}\n</note>`;
+        return {
+          id: note.id,
+          title: note.title,
+          content: (note.content || "").slice(0, RAG_NOTE_SNIPPET_LENGTH),
+        };
       })
     );
 
-    return snippets.filter(Boolean).join("\n\n");
+    return snippets.filter((snippet): snippet is NonNullable<typeof snippet> => snippet !== null);
   } catch {
-    return "";
+    return [];
   }
 }
 
@@ -49,7 +59,7 @@ interface UseChatStreamingOptions {
   messages: Message[];
   setMessages: React.Dispatch<React.SetStateAction<Message[]>>;
   /** Optional note context to prepend to the system prompt (used by embedded note chat). */
-  noteContext?: string;
+  noteContext?: ChatNoteContext["note"];
   onStreamComplete?: (assistantId: string, content: string, toolCalls?: ToolCallInfo[]) => void;
 }
 
@@ -76,6 +86,9 @@ export function useChatStreaming({
   const noteContextRef = useRef(externalNoteContext);
   noteContextRef.current = externalNoteContext;
   const toolRegistryRef = useRef<{ key: string; registry: ToolRegistry } | null>(null);
+  const confirmationRef = useRef<ConfirmationHandler | null>((request) =>
+    toolConfirmations.request(request.toolCallId, request.abortSignal)
+  );
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -90,11 +103,26 @@ export function useChatStreaming({
   }, []);
 
   const cancelStream = useCallback(() => {
+    const awaitingIds = toolConfirmations.getPendingIds();
     ReasoningService.cancelActiveStream();
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.toolCalls
+          ? {
+              ...m,
+              toolCalls: settleStoppedSearches(m.toolCalls, {
+                declined: DECLINED_RESULT.error,
+                stopped: STOPPED_RESULT.error,
+                awaitingIds,
+              }),
+            }
+          : m
+      )
+    );
     setAgentState("idle");
     setToolStatus("");
     setActiveToolName("");
-  }, []);
+  }, [setMessages]);
 
   const sendToAI = useCallback(
     async (userText: string, allMessages: Message[]) => {
@@ -137,9 +165,15 @@ export function useChatStreaming({
       }
 
       const ragContext = await buildRAGContext(userText);
-      const combinedContext = [noteContextRef.current, ragContext].filter(Boolean).join("\n\n");
+      const fenceToken = createFenceToken();
+      const combinedContext: ChatNoteContext = { note: noteContextRef.current, rag: ragContext };
       const toolNames = registry?.getAll().map((t) => t.name);
-      const promptWithoutContext = getAgentSystemPrompt(toolNames, combinedContext || undefined);
+      const promptWithoutContext = getAgentSystemPrompt(
+        toolNames,
+        combinedContext,
+        undefined,
+        fenceToken
+      );
       const historyChars = allMessages.slice(-20).reduce((total, m) => total + m.content.length, 0);
       let budgetTokens = Infinity;
       if (isLocalProvider) {
@@ -152,13 +186,16 @@ export function useChatStreaming({
         budgetTokens,
         reservedTokens:
           estimateContextTokens(promptWithoutContext) +
-          estimateContextTokens(JSON.stringify(registry?.toAISDKFormat() ?? {})) +
+          estimateContextTokens(
+            JSON.stringify(registry?.toAISDKFormat({ confirmationRef, fenceToken }) ?? {})
+          ) +
           Math.ceil(historyChars / CHARS_PER_TOKEN),
       });
       const systemPrompt = getAgentSystemPrompt(
         toolNames,
-        combinedContext || undefined,
-        userContextBlock
+        combinedContext,
+        userContextBlock,
+        fenceToken
       );
 
       const llmMessages = [
@@ -175,7 +212,7 @@ export function useChatStreaming({
 
       try {
         let fullContent = "";
-        const aiTools = registry?.toAISDKFormat();
+        const aiTools = registry?.toAISDKFormat({ confirmationRef, fenceToken });
         const stream: AsyncGenerator<AgentStreamChunk> = ReasoningService.processTextStreamingAI(
           llmMessages,
           settings.chatAgentModel,
@@ -229,23 +266,26 @@ export function useChatStreaming({
             }
           } else if (chunk.type === "tool_result") {
             setMessages((prev) =>
-              prev.map((m) =>
-                m.id === assistantId && m.toolCalls
-                  ? {
-                      ...m,
-                      toolCalls: m.toolCalls.map((tc) =>
-                        tc.id === chunk.callId
-                          ? {
-                              ...tc,
-                              status: "completed" as const,
-                              result: chunk.displayText,
-                              ...(chunk.metadata ? { metadata: chunk.metadata } : {}),
-                            }
-                          : tc
-                      ),
-                    }
-                  : m
-              )
+              prev.map((m) => {
+                if (m.id !== assistantId || !m.toolCalls) return m;
+                const target = m.toolCalls.findIndex(
+                  (tc) => tc.id === chunk.callId && tc.status === "executing"
+                );
+                if (target === -1) return m;
+                return {
+                  ...m,
+                  toolCalls: m.toolCalls.map((tc, index) =>
+                    index === target
+                      ? {
+                          ...tc,
+                          status: "completed" as const,
+                          result: chunk.displayText,
+                          ...(chunk.metadata ? { metadata: chunk.metadata } : {}),
+                        }
+                      : tc
+                  ),
+                };
+              })
             );
             setAgentState("streaming");
             setToolStatus("");

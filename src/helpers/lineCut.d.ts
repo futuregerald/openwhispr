@@ -20,3 +20,7 @@ export function firstLineInTime(
   segments: readonly { timestamp?: number | null }[],
   indices: readonly number[]
 ): number;
+
+export function timeOrder(
+  segments: readonly { timestamp?: number | null }[]
+): { index: number; stamp: number }[];
