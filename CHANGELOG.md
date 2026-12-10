@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.48.1] - 2026-12-10
+
 ### Changed
 
 - The example text in Settings → General context and Dictation context now uses invented names
