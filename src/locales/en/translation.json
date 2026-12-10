@@ -1669,13 +1669,13 @@
       "general": {
         "label": "General context",
         "description": "Your team, projects and vocabulary. Used for meeting notes, note titles, meeting-type detection and the chat agent.",
-        "placeholder": "Team: Molly Finn (PM), Mauricio Reis (SWE)… · Projects: CPT, SkillSync…",
+        "placeholder": "Team: Alex Morgan (PM), Sam Rivera (engineer)… · Projects: Website relaunch…",
         "help": "Sent to whichever model you have configured, including a cloud provider. On a small local model it may be skipped so the transcript still fits."
       },
       "dictation": {
         "label": "Dictation context",
         "description": "Preferred spellings, used when your dictation is cleaned up.",
-        "placeholder": "\"Mauricio Reis\" not \"Maurizio Race\"",
+        "placeholder": "\"Sam Rivera\" not \"Sam Rivers\"",
         "help": "This corrects spelling in the cleaned-up text. If a name is mis-heard, add it to Custom Dictionary — that is what biases transcription itself."
       },
       "counter": "{{count}} / {{max}}"

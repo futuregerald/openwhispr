@@ -112,11 +112,11 @@ test("the last segment of a source falls back rather than counting as zero", () 
 test("a named non-placeholder segment names the whole cluster", () => {
   const segments = [
     systemSeg(0, "spk_1", { speakerIsPlaceholder: true }),
-    systemSeg(10, "spk_1", { speakerName: "Fabian", speakerIsPlaceholder: false }),
+    systemSeg(10, "spk_1", { speakerName: "Tomas", speakerIsPlaceholder: false }),
     systemSeg(20, "spk_1", { speakerIsPlaceholder: true }),
   ];
   const [only] = computeSpeakerStats(segments);
-  assert.strictEqual(only.name, "Fabian");
+  assert.strictEqual(only.name, "Tomas");
   assert.strictEqual(only.isPlaceholder, false);
 });
 

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The example text in Settings → General context and Dictation context now uses invented names
+  and projects.
+
 ## [1.39.1] - 2026-11-13
 
 ### Fixed
@@ -282,7 +287,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A new **Context** section in Settings, with two free-text boxes that tell OpenWhispr about your
   world. **General context** — your team, your projects, the words you use — is given to the models
   that write your meeting notes and note titles, detect the meeting type, and answer in the chat
-  agent, so "Molly" comes back as Molly Finn rather than an unfamiliar name. **Dictation context**
+  agent, so "Alex" comes back as Alex Morgan rather than an unfamiliar name. **Dictation context**
   holds your preferred spellings and is used when a dictation is cleaned up.
 - Both boxes are stored on your machine and are available to meeting notes even with the control
   panel closed. What you write there is sent to whichever model you have configured — so with a

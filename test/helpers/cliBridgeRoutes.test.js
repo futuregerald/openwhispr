@@ -725,7 +725,7 @@ test("POST /v1/speakers/rename accepts an ordinary name with punctuation and acc
       "Priya",
       "Paul Lucian Ursache",
       "José O'Brien-Smith",
-      "Dr. Chayan",
+      "Dr. Mercer",
     ]) {
       const res = await request("POST", "/v1/speakers/rename", {
         body: { note_id: 1, speaker_id: "speaker_0", display_name },
