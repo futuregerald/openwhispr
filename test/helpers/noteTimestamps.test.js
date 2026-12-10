@@ -32,7 +32,7 @@ test("ignores a markdown link label", async () => {
 
 test("ignores brackets that are not timestamps", async () => {
   const { findTimestampRanges } = await import("../../src/utils/noteTimestamps.js");
-  assert.deepEqual(findTimestampRanges("**[Urgent]** [ ] [x] [a:b] [12:3] [12:75] [1234:56]"), []);
+  assert.deepEqual(findTimestampRanges("**[Urgent]** [ ] [x] [a:b] [12:3] [12:75]"), []);
 });
 
 test("ignores prose times without brackets", async () => {
@@ -55,4 +55,10 @@ test("finds minutes past 99, which debrief citations never wrap into hours", asy
   const { findTimestampRanges } = await import("../../src/utils/noteTimestamps.js");
   const text = "late in the call [105:20] and [123:45, 130:02]";
   assert.deepEqual(slices(text, findTimestampRanges(text)), ["[105:20]", "[123:45, 130:02]"]);
+});
+
+test("finds a timestamp whose minutes run past 999", async () => {
+  const { findTimestampRanges } = await import("../../src/utils/noteTimestamps.js");
+  const text = "At [1012:34] and [7050:01, 1234:56].";
+  assert.deepEqual(slices(text, findTimestampRanges(text)), ["[1012:34]", "[7050:01, 1234:56]"]);
 });

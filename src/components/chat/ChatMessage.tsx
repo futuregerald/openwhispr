@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Copy,
@@ -13,6 +13,21 @@ import { cn } from "../lib/utils";
 import { MarkdownRenderer } from "../ui/MarkdownRenderer";
 import type { ToolCallInfo } from "./types";
 import { toolIcons } from "./toolIcons";
+import {
+  toolConfirmations,
+  isAwaitingDecision,
+  displayQuery,
+} from "../../helpers/toolConfirmation.js";
+import { DECLINED_RESULT, STOPPED_RESULT } from "../../services/tools/ToolRegistry";
+
+function searchQueryOf(toolCall: ToolCallInfo): string {
+  try {
+    const parsed = JSON.parse(toolCall.arguments);
+    return displayQuery(parsed?.query);
+  } catch {
+    return "";
+  }
+}
 
 interface ChatMessageProps {
   role: "user" | "assistant";
@@ -24,14 +39,23 @@ interface ChatMessageProps {
 
 const NOTE_TOOLS = new Set(["create_note", "update_note", "get_note"]);
 
-function ToolCallStep({ toolCall }: { toolCall: ToolCallInfo }) {
+function ToolCallStep({ toolCall, position }: { toolCall: ToolCallInfo; position: number }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
+  const [queryExpanded, setQueryExpanded] = useState(false);
   const Icon = toolIcons[toolCall.name] || Search;
   const isExecuting = toolCall.status === "executing";
   const isError = toolCall.status === "error";
   const isCompleted = toolCall.status === "completed";
   const isClipboard = toolCall.name === "copy_to_clipboard" && isCompleted;
+  const pendingIds = useSyncExternalStore(
+    toolConfirmations.subscribe,
+    toolConfirmations.getPendingIds
+  );
+  const awaitingConfirmation = isAwaitingDecision(toolCall.status, toolCall.id, pendingIds);
+  const wasDeclined = toolCall.name === "web_search" && toolCall.result === DECLINED_RESULT.error;
+  const wasStopped = toolCall.name === "web_search" && toolCall.result === STOPPED_RESULT.error;
+  const query = searchQueryOf(toolCall);
 
   const resultLines = toolCall.result?.split("\n") ?? [];
   const hasDetail = resultLines.length > 1 && !isClipboard;
@@ -73,7 +97,36 @@ function ToolCallStep({ toolCall }: { toolCall: ToolCallInfo }) {
           )}
         />
 
-        {isExecuting ? (
+        {awaitingConfirmation ? (
+          <div className="flex flex-1 items-start gap-2 min-w-0">
+            <button
+              type="button"
+              title={query}
+              aria-expanded={queryExpanded}
+              className={cn(
+                "min-w-0 flex-1 text-left text-[11px] text-muted-foreground/80 break-words",
+                !queryExpanded && "line-clamp-2"
+              )}
+              onClick={() => setQueryExpanded((v) => !v)}
+            >
+              {t("agentMode.tools.webSearchConfirmPrompt", { query })}
+            </button>
+            <button
+              type="button"
+              className="shrink-0 rounded px-1.5 py-0.5 text-[11px] bg-primary/10 text-primary hover:bg-primary/20"
+              onClick={() => toolConfirmations.decide(toolCall.id, true, position)}
+            >
+              {t("agentMode.tools.webSearchAllow")}
+            </button>
+            <button
+              type="button"
+              className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-surface-2"
+              onClick={() => toolConfirmations.decide(toolCall.id, false, position)}
+            >
+              {t("agentMode.tools.webSearchDeny")}
+            </button>
+          </div>
+        ) : isExecuting ? (
           <span className="text-[11px] text-muted-foreground/80">
             {t(`agentMode.tools.${toolCall.name}Status`, { defaultValue: toolCall.name })}
           </span>
@@ -84,6 +137,12 @@ function ToolCallStep({ toolCall }: { toolCall: ToolCallInfo }) {
               {toolCall.result || toolCall.name}
             </span>
           </div>
+        ) : wasDeclined || wasStopped ? (
+          <span className="text-[11px] text-muted-foreground/70">
+            {t(
+              wasStopped ? "agentMode.tools.webSearchStopped" : "agentMode.tools.webSearchDeclined"
+            )}
+          </span>
         ) : isClipboard ? (
           <div className="flex items-center gap-1">
             <span className="text-[11px] text-emerald-600 dark:text-emerald-400/80">
@@ -248,9 +307,17 @@ export function ChatMessage({
               (hasContent || noteCards.length > 0) && "mb-2 pb-1.5 border-b border-border/15"
             )}
           >
-            {toolCalls.map((tc) => (
-              <ToolCallStep key={tc.id} toolCall={tc} />
-            ))}
+            {toolCalls.map((tc, index) => {
+              const earlier = toolCalls.slice(0, index).filter((other) => other.id === tc.id);
+              const position = earlier.filter((other) => other.status === "executing").length;
+              return (
+                <ToolCallStep
+                  key={`${tc.id}:${earlier.length}`}
+                  toolCall={tc}
+                  position={position}
+                />
+              );
+            })}
           </div>
         )}
 

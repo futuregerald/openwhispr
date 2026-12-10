@@ -1,5 +1,6 @@
 import Markdown from "react-markdown";
 import { cn } from "../lib/utils";
+import { MarkdownImage, MarkdownLink, markdownUrlTransform } from "../../helpers/markdownPolicy.js";
 
 interface MarkdownRendererProps {
   content: string;
@@ -10,7 +11,9 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
   return (
     <div className={cn("prose prose-sm max-w-none", className)}>
       <Markdown
+        urlTransform={markdownUrlTransform}
         components={{
+          img: MarkdownImage,
           h1: ({ children }) => (
             <h1 className="text-lg font-bold mb-2 mt-3 first:mt-0">{children}</h1>
           ),
@@ -24,16 +27,7 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
           ul: ({ children }) => <ul className="list-disc pl-4 mb-2 space-y-1">{children}</ul>,
           ol: ({ children }) => <ol className="list-decimal pl-4 mb-2 space-y-1">{children}</ol>,
           li: ({ children }) => <li className="pl-1">{children}</li>,
-          a: ({ href, children }) => (
-            <a
-              href={href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-link underline decoration-link/30 hover:decoration-link/60 transition-colors"
-            >
-              {children}
-            </a>
-          ),
+          a: MarkdownLink,
           code: ({ children }) => (
             <code className="bg-black/10 px-1 py-0.5 rounded text-xs font-mono">{children}</code>
           ),

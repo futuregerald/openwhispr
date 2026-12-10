@@ -1,0 +1,27 @@
+{
+  "source": "synthetic text in the shape of persisted 1.42.2 outputs",
+  "189-r1-gaps-ranges": [
+    "- You described setting up a seedling table for \"two hundred trays and a better labelling system\" and adding \"tags\" to speed up the queue [09:19-10:19].",
+    "- Speaker 2 described a call with Fernhill Nursery where the club was told it must spend \"$two hundred, three hundred, you know, a month\" to keep the discount, against the current spend of \"$forty to fifty dollars a month\" [20:20-20:53]."
+  ],
+  "189-r1-transcript": [
+    "[09:19] You: First note on the spring layout. The paths need widening before the tables go in. Then I want a seedling table, since there are two hundred trays and a better labelling system would help everyone.",
+    "[10:19] You: The sign-up sheet was hard to read, too many plots on one page, so I added tags. Small fixes like that only show up once you use it. Anyway. So I will keep at it",
+    "[20:20] Speaker 2: The nursery only gives the discount to bigger clubs, so we spent a while working out what they expect from us. After a few emails they said we would need to spend two hundred, three hundred, you know, a month.",
+    "[20:53] Speaker 2: At the moment we spend about forty to fifty dollars a month. Still, the nursery is a short walk from the gate, so switching would be a pain. If the club grows we could ask Fernhill for a better rate next spring."
+  ],
+  "190-r1-disagree-range": [
+    "*   Speaker 1 suggested that You and Bram agree who will share the new beds, and that if Odile rejects the layout, they should pull out of the project [15:50]-[16:24]."
+  ],
+  "190-r1-transcript": [
+    "[15:50] You: If Odile turns the layout down, should we pull out of the project?",
+    "[16:24] Speaker 1: Wren doesn't seem to be like planning anything new this year. She would rather keep the old beds and her own watering times. That is how it sounded when we spoke at the gate, and she has said as much at the last two work days.",
+    "[22:33] You: Disagreements like this are normal on a shared plot. We mostly agree already. If you two can't settle on a layout, I will not set a deadline, I will just step back from it."
+  ],
+  "157-r1-transcript": [
+    "[722:43] You: and the new volunteer had no one to show her the ropes. I only found out from Tess that she had been given the herb corner and the bulb order in the same week.",
+    "[732:53] You: The herbs and the bulbs belong in one bed anyway."
+  ],
+  "189-r1-dynamics": "- **Driver:** Speaker 2 drove the discussion, mostly with the plot map and a list of what goes in each spring bed [14:47, 38:32].\n- **Priorities:** Bram's questions point to timing, asking \"has the compost been delivered\" [22:33] and later \"who is on the watering rota in May\" [22:39].\n- **Style:** Bram answered briefly and agreed on specifics, saying \"she will be happy to help with the beans\" [22:09].\n- **Candid:** You were annoyed about the broken shed door, saying \"it has been stuck for a month now\" [52:29].\n- **Candid:** You said you were \"behind on the onion sets\" because the frost came early [48:44].\n- **Candid:** You said, \"let us try one small raised bed first and see if people use it\" [50:41].\n- **Readings:** The meeting agreed the tool rack and the notice board were a \"good place to start\" [23:09].\n- **Readings:** Speaker 2 is wary of the allotment committee, saying \"Odile tends to wait and see what the others think\" [18:19].",
+  "190-r1-commitments-m2": "- **Bram:** \"we will send the prices over\" [21:11] — Medium — He said this while pricing the seedlings.\n- **Bram:** \"I can bring\" [08:31] — Medium — He offered to bring spare canes.\n- **Bram:** \"we'll check back\" [08:53] — Medium — This was about the bean trellis.\n- **Bram:** \"we can ask Tess and Odile to make you the contact\" [21:41] — High — A suggestion for running the rota.\n- **You:** \"this happens every spring\" [22:21] — Medium — You said this about late seed orders.\n- **You:** \"this happens every spring\" [22:21] — Medium — You repeated this point about orders.\n- **You:** \"this happens every spring\" [22:21] — Medium — You made this point about orders again.\n- **You:** \"this happens every spring\" [22:21] — Medium — You repeated this point about orders.\n- **You:** \"this happens every spring\" [22:21] — Medium — You repeated this point about orders."
+}

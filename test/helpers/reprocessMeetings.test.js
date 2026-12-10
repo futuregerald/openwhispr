@@ -65,6 +65,18 @@ test("each queued job runs the full pipeline from the retranscribe step", () => 
   assert.deepEqual(runCalls, [{ noteId: 5, opts: { fromStep: "retranscribe" } }]);
 });
 
+test("a bulk reprocess never carries the waiver, so a waiting recording keeps its notes", () => {
+  const queue = fakeQueue();
+
+  enqueueMeetingReprocess({
+    db: fakeDb([{ id: 5 }]),
+    backgroundJobQueue: queue,
+    postCallPipelineManager: { run: () => {} },
+  });
+
+  assert.equal("allowOverwrite" in queue.jobs[0].payload, false);
+});
+
 test("no meetings with saved audio -> zero jobs, count 0", () => {
   const db = fakeDb([]);
   const queue = fakeQueue();

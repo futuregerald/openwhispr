@@ -1,5 +1,61 @@
 import type { TinfoilCatalogModel } from "../models/tinfoilModels";
 
+export interface SplitReviewLine {
+  lineIndex: number;
+  offsetSeconds: number;
+  label: string;
+  text: string;
+}
+
+export interface SplitReviewWindow {
+  before: SplitReviewLine[];
+  after: SplitReviewLine[];
+}
+
+export interface SplitReviewCandidate {
+  position: number;
+  lineIndex: number;
+  text: string;
+  atSeconds: number;
+  atMs: number | null;
+  gapSeconds: number;
+  reasons: string[];
+  score: number;
+  detected: boolean;
+  contentBacked: boolean;
+  window: SplitReviewWindow | null;
+}
+
+export interface SplitReviewStartResult {
+  success: boolean;
+  reason?: string;
+  reviewId?: string | null;
+  candidates?: SplitReviewCandidate[];
+  control?: { lineIndex: number } | null;
+  modelAvailable?: boolean;
+  unavailableReason?: string | null;
+  safety?: { ok: boolean; reason?: string };
+  clockMs?: number | null;
+  titleRegenerates?: boolean;
+}
+
+export type SplitReviewSeamState = "checking" | "done" | "not-checked";
+
+export interface SplitReviewProgress {
+  reviewId: string;
+  lineIndex?: number;
+  state?: SplitReviewSeamState;
+  verdict?: "yes" | "no" | "unsure";
+  quoteBefore?: string | null;
+  quoteAfter?: string | null;
+  title?: string | null;
+  evidence?: boolean;
+  modelMayTick?: boolean;
+  control?: "pending" | "passed" | "failed" | "not-run" | "too-short";
+  finished?: "complete" | "cancelled" | "model-unavailable" | "busy";
+  controlFailed?: boolean;
+}
+
 export type LocalTranscriptionProvider = "whisper" | "nvidia";
 
 export type InferenceMode = "providers" | "local" | "self-hosted";
@@ -77,6 +133,7 @@ export interface NoteItem {
   title: string;
   content: string;
   enhanced_content: string | null;
+  enhanced_digest?: string;
   enhancement_prompt: string | null;
   enhanced_at_content_hash: string | null;
   note_type: "personal" | "meeting" | "upload";
@@ -480,16 +537,30 @@ declare global {
       ) => Promise<{ success: boolean; error?: string; noteId?: number }>;
       retryPipelineStep?: (
         noteId: number,
-        fromStep: string
+        fromStep: string,
+        options?: { allowOverwrite?: boolean }
       ) => Promise<{ success: boolean; error?: string; queued?: boolean }>;
       scanNoteCallBoundaries?: (noteId: number) => Promise<{
         success: boolean;
         noteId?: number;
         boundaryCount?: number;
         callCount?: number;
+        cuts?: Array<{
+          lineIndex: number;
+          text: string;
+          atSeconds: number;
+          atMs: number | null;
+          gapSeconds: number;
+          reasons: string[];
+          contentBacked: boolean;
+        }>;
         error?: string;
       }>;
-      splitNoteCalls?: (noteId: number) => Promise<{
+      splitNoteCalls?: (
+        noteId: number,
+        cuts?: Array<{ lineIndex: number; expectedText?: string; title?: string }>,
+        options?: { firstTitle?: string }
+      ) => Promise<{
         success: boolean;
         parentNoteId?: number;
         childNoteIds?: number[];
@@ -509,10 +580,20 @@ declare global {
         safetyReason?: string;
         error?: string;
       }>;
+      splitReviewStart?: (noteId: number) => Promise<SplitReviewStartResult>;
+      splitReviewCheck?: (
+        reviewId: string,
+        lineIndex: number
+      ) => Promise<{ success: boolean; reason?: string; window?: SplitReviewWindow }>;
+      splitReviewCancel?: (reviewId: string) => Promise<{ success: boolean }>;
+      splitReviewStop?: (reviewId: string) => Promise<{ success: boolean }>;
+      splitReviewResume?: (reviewId: string) => Promise<{ success: boolean }>;
+      onSplitReviewProgress?: (callback: (event: SplitReviewProgress) => void) => () => void;
       dismissNoteCallSplit?: (noteId: number) => Promise<{ success: boolean; error?: string }>;
       getNoteRetrySteps?: (noteIds: number[]) => Promise<{
         success: boolean;
         steps?: Record<number, string | null>;
+        awaitingSplit?: Record<number, boolean>;
         error?: string;
       }>;
       reprocessAllMeetings?: () => Promise<{ success: boolean; count: number; error?: string }>;
@@ -520,7 +601,6 @@ declare global {
         noteId: number,
         meetingTypeId?: number | null
       ) => Promise<{ success: boolean; queued?: boolean }>;
-      scheduleNotesRegeneration?: (noteId: number) => Promise<{ success: boolean }>;
       checkWhisperModelDownloaded?: (model: string) => Promise<{ downloaded: boolean }>;
       retryTranscription: (
         id: number,
@@ -601,6 +681,8 @@ declare global {
           title?: string;
           content?: string;
           enhanced_content?: string | null;
+          enhanced_base_digest?: string;
+          title_generated?: boolean;
           enhancement_prompt?: string | null;
           enhanced_at_content_hash?: string | null;
           folder_id?: number | null;
@@ -1688,7 +1770,6 @@ declare global {
         enabled: boolean
       ) => Promise<{ success: boolean; error?: string }>;
       setAutoPostCallPipeline?: (enabled: boolean) => Promise<{ success: boolean; error?: string }>;
-      setAutoRegenerateNotes?: (enabled: boolean) => Promise<{ success: boolean; error?: string }>;
       syncNoteFormattingConfig?: (config: {
         provider: string;
         model: string;
