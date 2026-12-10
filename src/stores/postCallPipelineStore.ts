@@ -23,6 +23,7 @@ export interface PipelineNoteState {
   steps: Partial<Record<PipelineStep, PipelineStepStatus>>;
   diff: TranscriptDiff | null;
   preservedReason: string | null;
+  awaitingSplit: boolean;
 }
 
 interface PostCallPipelineStoreState {
@@ -60,6 +61,7 @@ export function handlePipelineStatus(payload: {
           steps: { pipeline: status },
           diff: null,
           preservedReason: null,
+          awaitingSplit: false,
         },
       },
     });
@@ -71,7 +73,7 @@ export function handlePipelineStatus(payload: {
     // the run ends: the note kept its old transcript instead of being upgraded.
     const finished = activePipelines[noteId];
     const next = { ...activePipelines };
-    if (finished?.preservedReason) {
+    if (finished?.preservedReason || finished?.awaitingSplit) {
       next[noteId] = { ...finished, currentStep: step, currentStatus: status };
     } else {
       delete next[noteId];
@@ -90,6 +92,7 @@ export function handlePipelineStatus(payload: {
     steps: {},
     diff: null,
     preservedReason: null,
+    awaitingSplit: false,
   };
 
   const updated: PipelineNoteState = {
@@ -101,6 +104,10 @@ export function handlePipelineStatus(payload: {
     steps: { ...existing.steps, [step]: status },
     diff: diff ?? existing.diff,
     preservedReason: preserved ? (reason ?? "unknown") : existing.preservedReason,
+    awaitingSplit:
+      step === "notes"
+        ? status === "skipped" && reason === "awaiting-split"
+        : existing.awaitingSplit,
   };
 
   usePostCallPipelineStore.setState({
@@ -113,7 +120,7 @@ export function isFinishedPipeline(p: PipelineNoteState): boolean {
 }
 
 function isInFlight(p: PipelineNoteState): boolean {
-  return !isFinishedPipeline(p) && p.currentStatus !== "error";
+  return !isFinishedPipeline(p) && p.currentStatus !== "error" && !p.awaitingSplit;
 }
 
 export function forgetPipeline(noteId: number) {
@@ -122,6 +129,11 @@ export function forgetPipeline(noteId: number) {
   const next = { ...activePipelines };
   delete next[noteId];
   usePostCallPipelineStore.setState({ activePipelines: next });
+}
+
+export function forgetFinishedPipeline(noteId: number) {
+  const entry = usePostCallPipelineStore.getState().activePipelines[noteId];
+  if (entry && isFinishedPipeline(entry)) forgetPipeline(noteId);
 }
 
 export function selectActivePipelineCount(state: PostCallPipelineStoreState): number {

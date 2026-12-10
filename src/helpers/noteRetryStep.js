@@ -29,7 +29,7 @@ function isPlaceholderTitle(title) {
  *   nothing to retry — either the note is complete, or it has no audio and no
  *   transcript, in which case re-running would produce the same nothing.
  */
-function resolveRetryStep(note) {
+function resolveRetryStep(note, { awaitingSplit = false } = {}) {
   if (!note) return { step: null, reason: "missing" };
 
   const hasAudio = !!(note.system_audio_path || note.mic_audio_path);
@@ -43,6 +43,10 @@ function resolveRetryStep(note) {
     return hasAudio
       ? { step: "retranscribe", reason: "no-transcript" }
       : { step: null, reason: "no-transcript-no-audio" };
+  }
+
+  if (!hasNotes && awaitingSplit) {
+    return { step: null, reason: "awaiting-split" };
   }
 
   if (!hasNotes) {

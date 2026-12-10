@@ -186,3 +186,20 @@ test("an AppImage uses APPIMAGE because execPath points into an ephemeral mount"
     "/Applications/OpenWhispr.app/Contents/MacOS/OpenWhispr"
   );
 });
+
+test("no mcp file requires anything outside mcp/ or node:", () => {
+  const dir = path.join(repoRoot, "mcp");
+  for (const file of fs.readdirSync(dir).filter((name) => name.endsWith(".js"))) {
+    const source = fs.readFileSync(path.join(dir, file), "utf8");
+    for (const match of source.matchAll(/require\(\s*["']([^"']+)["']\s*\)/g)) {
+      const specifier = match[1];
+      if (specifier.startsWith("node:")) continue;
+      assert.ok(specifier.startsWith("./"), `${file} requires ${specifier}`);
+      const resolved = path.resolve(dir, specifier);
+      assert.ok(
+        resolved.startsWith(dir + path.sep) && fs.existsSync(resolved),
+        `${file} requires ${specifier}, which does not resolve inside mcp/`
+      );
+    }
+  }
+});

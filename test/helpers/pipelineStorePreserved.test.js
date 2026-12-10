@@ -252,3 +252,126 @@ test("forgetPipeline on an unknown note changes nothing", async () => {
 
   assert.equal(store.usePostCallPipelineStore.getState().activePipelines, before);
 });
+
+function finishWaitingRun(store, noteId) {
+  const { handlePipelineStatus } = store;
+  handlePipelineStatus({ noteId, step: "pipeline", status: "running" });
+  handlePipelineStatus({ noteId, step: "classify", status: "complete" });
+  handlePipelineStatus({ noteId, step: "title", status: "complete" });
+  handlePipelineStatus({
+    noteId,
+    step: "notes",
+    status: "skipped",
+    reason: "awaiting-split",
+  });
+  handlePipelineStatus({ noteId, step: "pipeline", status: "complete" });
+}
+
+test("a recording whose notes wait for a split keeps its entry after the run completes", async () => {
+  const store = await loadStore();
+  finishWaitingRun(store, 7);
+
+  const entry = store.selectPipelineForNote(store.usePostCallPipelineStore.getState(), 7);
+
+  assert.equal(entry?.awaitingSplit, true);
+  assert.equal(store.isFinishedPipeline(entry), true);
+});
+
+test("a waiting entry is not queued work: no bar, no count", async () => {
+  const store = await loadStore();
+  finishWaitingRun(store, 7);
+
+  const state = store.usePostCallPipelineStore.getState();
+
+  assert.equal(store.selectActivePipelineCount(state), 0);
+  assert.equal(store.selectAnyActivePipeline(state), null);
+});
+
+test("a later skip for another reason does not mark the note as waiting", async () => {
+  const store = await loadStore();
+  store.handlePipelineStatus({
+    noteId: 8,
+    step: "retranscribe",
+    status: "skipped",
+    reason: "transcript-is-slice",
+  });
+  store.handlePipelineStatus({ noteId: 8, step: "pipeline", status: "complete" });
+
+  assert.equal(store.selectPipelineForNote(store.usePostCallPipelineStore.getState(), 8), null);
+});
+
+test("the next run for the note starts without the waiting mark", async () => {
+  const store = await loadStore();
+  finishWaitingRun(store, 7);
+
+  store.handlePipelineStatus({ noteId: 7, step: "pipeline", status: "running" });
+  store.handlePipelineStatus({ noteId: 7, step: "notes", status: "running" });
+  store.handlePipelineStatus({ noteId: 7, step: "notes", status: "complete" });
+  store.handlePipelineStatus({ noteId: 7, step: "pipeline", status: "complete" });
+
+  assert.equal(store.selectPipelineForNote(store.usePostCallPipelineStore.getState(), 7), null);
+});
+
+test("notes that then run in the same run clear the waiting mark", async () => {
+  const store = await loadStore();
+  store.handlePipelineStatus({ noteId: 9, step: "pipeline", status: "running" });
+  store.handlePipelineStatus({
+    noteId: 9,
+    step: "notes",
+    status: "skipped",
+    reason: "awaiting-split",
+  });
+  store.handlePipelineStatus({ noteId: 9, step: "notes", status: "running" });
+
+  assert.equal(
+    store.selectPipelineForNote(store.usePostCallPipelineStore.getState(), 9)?.awaitingSplit,
+    false
+  );
+});
+
+test("a notes step skipped for any other reason does not mark the note as waiting", async () => {
+  const store = await loadStore();
+  store.handlePipelineStatus({ noteId: 11, step: "pipeline", status: "running" });
+  store.handlePipelineStatus({ noteId: 11, step: "notes", status: "skipped" });
+  store.handlePipelineStatus({ noteId: 11, step: "pipeline", status: "complete" });
+
+  assert.equal(store.selectPipelineForNote(store.usePostCallPipelineStore.getState(), 11), null);
+});
+
+test("a notes step that is waiting for a split is not in flight, even before the run closes", async () => {
+  const store = await loadStore();
+  store.handlePipelineStatus({ noteId: 12, step: "pipeline", status: "running" });
+  store.handlePipelineStatus({
+    noteId: 12,
+    step: "notes",
+    status: "skipped",
+    reason: "awaiting-split",
+  });
+
+  const state = store.usePostCallPipelineStore.getState();
+
+  assert.equal(store.selectActivePipelineCount(state), 0);
+  assert.equal(store.selectAnyActivePipeline(state), null);
+});
+
+test("keeping a recording as one forgets its finished entry", async () => {
+  const store = await loadStore();
+  finishWaitingRun(store, 13);
+
+  store.forgetFinishedPipeline(13);
+
+  assert.equal(store.selectPipelineForNote(store.usePostCallPipelineStore.getState(), 13), null);
+});
+
+test("keeping a recording as one never forgets a run that is still going", async () => {
+  const store = await loadStore();
+  store.handlePipelineStatus({ noteId: 14, step: "pipeline", status: "running" });
+  store.handlePipelineStatus({ noteId: 14, step: "title", status: "running" });
+
+  store.forgetFinishedPipeline(14);
+
+  assert.equal(
+    store.selectPipelineForNote(store.usePostCallPipelineStore.getState(), 14)?.currentStep,
+    "title"
+  );
+});

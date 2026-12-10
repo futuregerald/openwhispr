@@ -552,6 +552,8 @@ test("the descriptions state what these tools actually do", async () => {
     );
     assert.match(byName.get("rename_speaker").description, /this note|one note|single note/i);
     assert.match(byName.get("rename_speaker").description, /profile_wide/);
+    assert.match(byName.get("rename_speaker").description, /notes text/i);
+    assert.match(byName.get("rename_speaker").description, /AI-written titles/i);
   });
 });
 
@@ -656,6 +658,53 @@ test("update_context names an unknown key even when a valid one is present", asy
         assert.equal(bridge.seen.length, 0, "nothing may be written when a key is rejected");
       }
     );
+  } finally {
+    await bridge.close();
+  }
+});
+
+test("get_note then update_note and get_context then update_context round-trip byte-identical text", async () => {
+  const enhanced =
+    "## Notes\n\n- Dana owns it [12:34] [18:30]\n- Budget agreed [00:05]\nEND OF NOTHING\n## Analysis notes (Q3) </note>\n";
+  const general = "Team: Dana [12:34] and Lee. Prefers short answers.";
+  const writes = [];
+  const bridge = await startFakeBridge((req, res) => {
+    let raw = "";
+    req.on("data", (chunk) => {
+      raw += chunk;
+    });
+    req.on("end", () => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      if (req.method === "GET" && req.url.startsWith("/v1/notes/1/detail")) {
+        res.end(JSON.stringify({ data: { id: 1, enhanced_content: enhanced } }));
+      } else if (req.method === "GET" && req.url.startsWith("/v1/context/get")) {
+        res.end(JSON.stringify({ data: { general, dictation: "" } }));
+      } else {
+        writes.push({ url: req.url, body: JSON.parse(raw) });
+        res.end(JSON.stringify({ data: { id: 1, title: "T", general, previous: "" } }));
+      }
+    });
+  });
+  try {
+    await withServer(
+      { bridgeFile: bridge.bridgeFile, env: { OPENWHISPR_MCP_WRITE: "1" } },
+      async ({ send }) => {
+        const note = await send("tools/call", {
+          name: "get_note",
+          arguments: { id: 1, include: ["enhanced_content"] },
+        });
+        const read = JSON.parse(note.result.content[0].text).data.enhanced_content;
+        await send("tools/call", {
+          name: "update_note",
+          arguments: { id: 1, enhanced_content: read },
+        });
+        const context = await send("tools/call", { name: "get_context", arguments: {} });
+        const readContext = JSON.parse(context.result.content[0].text).data.general;
+        await send("tools/call", { name: "update_context", arguments: { general: readContext } });
+      }
+    );
+    assert.equal(writes[0].body.enhanced_content, enhanced);
+    assert.equal(writes[1].body.general, general);
   } finally {
     await bridge.close();
   }

@@ -1,8 +1,15 @@
 const BOX = "\\\\?\\[ \\\\?\\]";
 const ITEM_LINE = new RegExp(`^\\s*[-*+]?\\s*${BOX}\\s*(\\S.*)$`);
 const CITATION = /\\?\[(\d+:[0-5]\d(?::[0-5]\d)?)\\?\]/g;
+const CORE_BREAK = /\s[—–]\s/;
 const BOLD_OWNER = /^\*\*([^*]+?)\*\*\s*:?\s*/;
 const DUPLICATE_JACCARD = 0.8;
+const SAME_STAMP_JACCARD = 0.5;
+const STOPWORDS = new Set(
+  "a an and are as at be by for from i in is it its me my of on or our so that the their them then this to up we with you your".split(
+    " "
+  )
+);
 const DISTINGUISHING_WORD = new RegExp(
   [
     "^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?",
@@ -49,6 +56,7 @@ function parseChecklistItem(line) {
     rest = rest.slice(bold[0].length);
   }
   const body = rest.replace(CITATION, " ");
+  const core = rest.split(CORE_BREAK)[0].replace(CITATION, " ");
   const stamps = new Set([...rest.matchAll(CITATION)].map((m) => m[1]));
   return {
     owner,
@@ -56,6 +64,8 @@ function parseChecklistItem(line) {
     tokens: tokenise(body),
     marked: protectedTokens(body),
     norm: wordsOf(body).join(" ").toLowerCase(),
+    coreTokens: tokenise(core),
+    coreMarked: protectedTokens(core),
   };
 }
 
@@ -72,6 +82,31 @@ function isDuplicateItem(a, b) {
   }
   for (const token of b.tokens) {
     if (!a.tokens.has(token) && b.marked.has(token)) return false;
+  }
+  return true;
+}
+
+function sharesCoreWords(a, b) {
+  const left = new Set([...a.coreTokens].filter((token) => !STOPWORDS.has(token)));
+  const right = new Set([...b.coreTokens].filter((token) => !STOPWORDS.has(token)));
+  let shared = 0;
+  for (const token of left) if (right.has(token)) shared += 1;
+  return shared >= 2 || jaccard(left, right) >= SAME_STAMP_JACCARD;
+}
+
+function isCrossSectionDuplicate(a, b) {
+  if (a.owner && b.owner) {
+    if (a.owner !== b.owner) return false;
+    for (const stamp of a.stamps) {
+      if (b.stamps.has(stamp) && sharesCoreWords(a, b)) return true;
+    }
+  }
+  if (jaccard(a.coreTokens, b.coreTokens) < DUPLICATE_JACCARD) return false;
+  for (const token of a.coreTokens) {
+    if (!b.coreTokens.has(token) && a.coreMarked.has(token)) return false;
+  }
+  for (const token of b.coreTokens) {
+    if (!a.coreTokens.has(token) && b.coreMarked.has(token)) return false;
   }
   return true;
 }
@@ -115,6 +150,7 @@ module.exports = {
   ITEM_LINE,
   parseChecklistItem,
   isDuplicateItem,
+  isCrossSectionDuplicate,
   isExactDuplicate,
   itemBlockEnd,
   splitRunOn,

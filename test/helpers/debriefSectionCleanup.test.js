@@ -778,3 +778,209 @@ test("duplicate list items: a nested item and a top-level item with the same tex
   const body = "  - X\n- X";
   assert.deepEqual(dropDuplicateListItems(body), { text: body, removed: 0 });
 });
+
+const COMMITMENT_ROWS = [
+  "- [ ] **Dana:** send the pricing to the team — after this call [01:00] — High",
+  "- [ ] **You:** check with legal [02:10] — High",
+].join("\n");
+
+const stripOnly = (sections) => consolidateActionItems(sections, { stripDuplicatesOnly: true });
+const bodyOf = (result, name) => result.sections.find((s) => s.name === name).body;
+
+test("strip-only: a list in Topics loses the commitment the pass holds and keeps the rest in place", () => {
+  const topics = [
+    "### Pricing",
+    "Dana will send it.",
+    "",
+    "Action items:",
+    "- [ ] **Dana:** send the pricing to the team [01:00] — Medium",
+    "- [ ] **Dana:** book the review room for Tuesday [03:20]",
+    "",
+    "My read: fine.",
+  ].join("\n");
+  const result = stripOnly([
+    { name: "topics", heading: "## Topics", body: topics },
+    { name: "commitments", heading: "## Commitments", body: COMMITMENT_ROWS },
+  ]);
+  assert.equal(
+    bodyOf(result, "topics"),
+    [
+      "### Pricing",
+      "Dana will send it.",
+      "",
+      "Action items:",
+      "- [ ] **Dana:** book the review room for Tuesday [03:20]",
+      "",
+      "My read: fine.",
+    ].join("\n")
+  );
+  assert.equal(bodyOf(result, "commitments"), COMMITMENT_ROWS);
+  assert.equal(result.removedActionItems, 1);
+});
+
+test("strip-only: a run-on list keeps only what the pass does not hold, as list items", () => {
+  const topics =
+    "### Pricing\nAction Items: \\[ \\] **Dana:** send the pricing to the team \\[01:00\\] — Medium. \\[ \\] **Dana:** book the review room \\[03:20\\].";
+  const result = stripOnly([
+    { name: "topics", heading: "## Topics", body: topics },
+    { name: "commitments", heading: "## Commitments", body: COMMITMENT_ROWS },
+  ]);
+  const kept = bodyOf(result, "topics");
+  assert.ok(kept.includes("book the review room"));
+  assert.ok(!kept.includes("send the pricing"));
+  assert.ok(kept.includes("- [ ] **Dana:** book the review room [03:20]"));
+  assert.equal(bodyOf(result, "commitments"), COMMITMENT_ROWS);
+});
+
+test("strip-only: a list made only of duplicates disappears with its header", () => {
+  const topics = [
+    "### Pricing",
+    "Action items:",
+    "- [ ] **Dana:** send the pricing to the team — Friday [01:00]",
+    "- [ ] **You:** check with legal [02:10] — Low",
+  ].join("\n");
+  const result = stripOnly([
+    { name: "topics", heading: "## Topics", body: topics },
+    { name: "commitments", heading: "## Commitments", body: COMMITMENT_ROWS },
+  ]);
+  assert.equal(bodyOf(result, "topics"), "### Pricing");
+  assert.equal(result.removedActionItems, 2);
+});
+
+test("strip-only: the same rule applies to TL;DR and Gaps and never moves anything", () => {
+  const list = [
+    "Next steps:",
+    "- [ ] **Dana:** forward the pricing to the team [01:00]",
+    "- [ ] **Alain:** review the data [05:00]",
+  ].join("\n");
+  const result = stripOnly([
+    { name: "tldr", heading: "## TL;DR", body: list },
+    { name: "gaps", heading: "## Gaps & Risks", body: list },
+    { name: "commitments", heading: "## Commitments", body: COMMITMENT_ROWS },
+  ]);
+  for (const name of ["tldr", "gaps"]) {
+    assert.ok(bodyOf(result, name).includes("review the data"));
+    assert.ok(!bodyOf(result, name).includes("forward the pricing to the team"));
+  }
+  assert.equal(bodyOf(result, "commitments"), COMMITMENT_ROWS);
+});
+
+test("strip-only: with nothing to strip every section comes back untouched", () => {
+  const topics = "### Pricing\nAction items:\n- [ ] **Alain:** review the data [05:00]";
+  const sections = [
+    { name: "topics", heading: "## Topics", body: topics },
+    { name: "commitments", heading: "## Commitments", body: COMMITMENT_ROWS },
+  ];
+  const result = stripOnly(sections);
+  assert.equal(bodyOf(result, "topics"), topics);
+  assert.equal(result.removedActionItems, 0);
+});
+
+test("without strip-only the same Topics item is still moved into Commitments", () => {
+  const topics = "### Pricing\nAction items:\n- [ ] **Alain:** review the data [05:00]";
+  const result = consolidateActionItems([
+    { name: "topics", heading: "## Topics", body: topics },
+    { name: "commitments", heading: "## Commitments", body: COMMITMENT_ROWS },
+  ]);
+  assert.ok(bodyOf(result, "commitments").includes("review the data"));
+});
+
+test("the legacy path moves an item that shares an owner and a stamp with a commitment instead of deleting it", () => {
+  const commitments = "- [ ] **Dana:** send the pricing [01:00]";
+  const body = "### Pricing\nAction Items: [ ] **Dana:** send the pricing sheet [01:00]\nAfter.";
+  const legacy = stripActionList(body, commitments);
+  assert.equal(legacy.removed, 0);
+  assert.deepEqual(legacy.moved, ["- [ ] **Dana:** send the pricing sheet [01:00]"]);
+  const strip = stripActionList(body, commitments, { keepUnique: true });
+  assert.equal(strip.removed, 1);
+  assert.deepEqual(strip.moved, []);
+});
+
+test("strip-only never leaves an empty Action items header behind", () => {
+  const commitments = "- [ ] **Dana:** send the pricing [01:00]";
+  const body =
+    "### Pricing\nAction Items: [ ] **Dana:** send the pricing [01:00] **Decisions:** none made.";
+  const out = stripActionList(body, commitments, { keepUnique: true });
+  assert.equal(out.removed, 1);
+  assert.doesNotMatch(out.text, /Action Items:\s*(\n|$)/);
+  assert.ok(out.text.includes("**Decisions:** none made."));
+});
+
+const PASS_ROWS = [
+  "- [ ] **You:** discuss the pricing with Dorian [104:29] — High",
+  "- [ ] **You:** Conversation with Orrin to clear scope [103:55]",
+].join("\n");
+
+test("strip-only: a Gaps Commitments sub-list that restates the pass rows disappears with its header", () => {
+  const gaps = [
+    "- No owner was named for the rollout [90:00].",
+    "- **Commitments:**",
+    "    - **You:** You committed to discuss the pricing with Dorian [104:29].",
+    "    - **You:** You committed to discuss the pricing with Dorian [104:29].",
+    "    - Conversation with Orrin to clear scope [103:55].",
+    "    - Conversation with Orrin to clear scope [103:55].",
+  ].join("\n");
+  const result = stripOnly([
+    { name: "gaps", heading: "## Gaps & Risks", body: gaps },
+    { name: "commitments", heading: "## Commitments", body: PASS_ROWS },
+  ]);
+  assert.equal(bodyOf(result, "gaps"), "- No owner was named for the rollout [90:00].");
+  assert.equal(bodyOf(result, "commitments"), PASS_ROWS);
+});
+
+test("strip-only: a Commitments sub-list keeps the item the pass does not hold and collapses its repeats", () => {
+  const gaps = [
+    "- **Commitments:**",
+    "    - **You:** You committed to discuss the pricing with Dorian [104:29].",
+    "    - Renew the Halvard licence before March [110:05].",
+    "    - Renew the Halvard licence before March [110:05].",
+  ].join("\n");
+  const result = stripOnly([
+    { name: "gaps", heading: "## Gaps & Risks", body: gaps },
+    { name: "commitments", heading: "## Commitments", body: PASS_ROWS },
+  ]);
+  assert.equal(
+    bodyOf(result, "gaps"),
+    ["- **Commitments:**", "    - Renew the Halvard licence before March [110:05]."].join("\n")
+  );
+});
+
+test("strip-only: a bold Commitments made label in TL;DR is treated the same way", () => {
+  const tldr = [
+    "Short summary.",
+    "",
+    "**Commitments made:**",
+    "- **You:** You committed to discuss the pricing with Dorian [104:29].",
+  ].join("\n");
+  const result = stripOnly([
+    { name: "tldr", heading: "## TL;DR", body: tldr },
+    { name: "commitments", heading: "## Commitments", body: PASS_ROWS },
+  ]);
+  assert.equal(bodyOf(result, "tldr"), "Short summary.");
+});
+
+test("legacy mode leaves a Gaps Commitments sub-list alone", () => {
+  const gaps = [
+    "- **Commitments:**",
+    "    - **You:** You committed to discuss the pricing with Dorian [104:29].",
+    "    - **You:** You committed to discuss the pricing with Dorian [104:29].",
+  ].join("\n");
+  const result = consolidateActionItems([
+    { name: "gaps", heading: "## Gaps & Risks", body: gaps },
+    { name: "commitments", heading: "## Commitments", body: PASS_ROWS },
+  ]);
+  assert.equal(bodyOf(result, "gaps"), gaps);
+});
+
+test("strip-only: a Commitments label in Topics is not treated as an action list", () => {
+  const topics = [
+    "### Pricing",
+    "- **Commitments:**",
+    "    - **You:** You committed to discuss the pricing with Dorian [104:29].",
+  ].join("\n");
+  const result = stripOnly([
+    { name: "topics", heading: "## Topics", body: topics },
+    { name: "commitments", heading: "## Commitments", body: PASS_ROWS },
+  ]);
+  assert.equal(bodyOf(result, "topics"), topics);
+});
