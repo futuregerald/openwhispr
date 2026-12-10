@@ -28,9 +28,7 @@
     },
     "pipeline": {
       "autoProcess": "自動處理會議",
-      "autoProcessDescription": "每次會議結束後自動重新轉寫、產生標題並建立筆記",
-      "autoRegenerateNotes": "重新命名說話者後自動重新產生筆記",
-      "autoRegenerateNotesDescription": "在最後一次重新命名說話者 60 秒後重新產生會議筆記。只會取代 OpenWhispr 產生的筆記，你手動編輯過的內容會保留。"
+      "autoProcessDescription": "每次會議結束後自動重新轉寫、產生標題並建立筆記"
     },
     "meetingDetection": {
       "title": "會議偵測",
@@ -85,10 +83,6 @@
     "agentChatTitle": "智能助手聊天"
   },
   "dialog": {
-    "openLink": {
-      "title": "無法開啟連結",
-      "message": "無法在瀏覽器中開啟連結：\n{{url}}\n\n錯誤：{{error}}"
-    },
     "loadFailure": {
       "title": "OpenWhispr 載入失敗",
       "message": "OpenWhispr 無法載入介面。",
@@ -1796,7 +1790,8 @@
       "timeNow": "剛剛",
       "minutesAgo": "{{count}} 分鐘前",
       "hoursAgo": "{{count}} 小時前",
-      "daysAgo": "{{count}} 天前"
+      "daysAgo": "{{count}} 天前",
+      "awaitingSplit": "等待拆分"
     },
     "editor": {
       "untitled": "未命名",
@@ -2088,7 +2083,7 @@
       "splitting": "正在分割…",
       "dismiss": "忽略",
       "confirmTitle": "要將這段錄音分割為 {{count}} 則筆記嗎？",
-      "confirmDescription": "每個通話會成為獨立的筆記，擁有自己的筆記內容與日期。已產生的筆記、說話者姓名與會議類型會留在第一個通話。此操作無法復原。",
+      "confirmDescription": "每個勾選的切分點會成為獨立的筆記，擁有自己的筆記內容與日期。未勾選的切分點會保留在原筆記中，不會再次提示。這段錄音的筆記會針對剩下的部分重新產生。此操作無法復原。",
       "done": "已分割為 {{count}} 則筆記。",
       "failed": "沒有可分割的內容 — 找不到通話邊界。",
       "failedMissing": "該筆記已不存在。",
@@ -2098,7 +2093,15 @@
       "failedPartway": "中途出錯了。部分通話可能已成為獨立的筆記，請重新開啟筆記查看。",
       "failedPipelineRunning": "此錄音的筆記仍在產生中，請在完成後重試。",
       "failedUnknown": "無法完成拆分。",
-      "failedUnsafe": "此錄音的時間資訊無法可靠拆分，因此未做任何變更。"
+      "failedUnsafe": "此錄音的時間資訊無法可靠拆分，因此未做任何變更。",
+      "messageWaiting": "這段錄音看起來包含 {{count}} 通獨立的通話。拆分後，或選擇保留為一段錄音後，才會產生筆記。",
+      "splitCount": "拆分為 {{count}} 則筆記",
+      "keepAsOne": "保留為一段錄音",
+      "howTo": "若要自行選擇拆分位置，請將滑鼠指向逐字稿中的某一行並點擊剪刀。通話期間，在錄音器上按 NEXT 會開始一則新筆記。",
+      "waitForTranscript": "逐字稿準備好後即可拆分。",
+      "wholeRecordingNotes": "在拆分之前，這些筆記描述的是整段錄音。",
+      "failedTooManyParts": "一次最多可以加入 16 個切分點，即 17 則筆記。請取消勾選一些後重試。",
+      "failedNoCuts": "沒有勾選任何位置，因此沒有分割。"
     },
     "reprocessAll": {
       "label": "重新處理所有會議",
@@ -2140,6 +2143,68 @@
       "commit": "拆分為兩則筆記",
       "splitHere": "在此拆分",
       "unsafe": "此錄音的時間資訊無法可靠拆分"
+    },
+    "splitReview": {
+      "title": "選擇拆分位置",
+      "silenceMinutes": "{{minutes}} 分鐘",
+      "silenceHoursMinutes": "{{hours}} 小時 {{minutes}} 分鐘",
+      "silenceDaysHours": "{{days}} 天 {{hours}} 小時",
+      "afterSilence": "{{at}} · 靜音 {{silence}} 之後",
+      "startsWith": "新通話開始：「{{text}}」",
+      "noneChosen": "請至少勾選一個拆分位置。",
+      "cutLabel": "在 {{at}} 拆分",
+      "description": "OpenWhispr 尋找了一個通話可能結束、另一個通話可能開始的位置。勾選要切分的位置；在你確認之前不會有任何變更。",
+      "open": "分割…",
+      "openTitle": "將此錄音分割為多則筆記",
+      "heading": "一個通話可能結束、另一個通話可能開始的位置：{{count}}",
+      "progress": "AI 已檢查 {{done}}/{{total}}",
+      "stop": "停止",
+      "loading": "正在查看逐字稿…",
+      "noCandidates": "沒有找到可能的位置。你可以在任意一行加入切分點。",
+      "noModel": "僅為根據逐字稿提供的建議。AI 檢查無法使用。",
+      "controlFailed": "AI 在沒有新通話的地方也判斷為新通話，請謹慎看待它對這則筆記的回答。",
+      "controlNotRun": "AI 的自我檢查無法執行，請謹慎看待它的回答。",
+      "busy": "AI 正在撰寫筆記。部分位置未經檢查。",
+      "reasonGap": "長時間靜音",
+      "reasonFarewell": "道別",
+      "reasonOpening": "問候",
+      "reasonTurnover": "不同的人",
+      "verdictQueued": "等待檢查",
+      "verdictChecking": "檢查中…",
+      "verdictYes": "看起來是新的通話",
+      "verdictNo": "同一個通話",
+      "verdictUnsure": "不確定",
+      "verdictNotChecked": "未檢查",
+      "checkAgain": "再次檢查",
+      "checkWithAi": "用 AI 檢查",
+      "quotesLabel": "依據：「{{before}}」…「{{after}}」",
+      "expand": "顯示更多",
+      "collapse": "收合",
+      "titlePlaceholder": "標題（留空則在分割後產生）",
+      "useSuggestion": "使用建議",
+      "firstTitle": "第一部分的標題",
+      "addCut": "在某一行加入切分點…",
+      "addCutFilter": "篩選行",
+      "addCutEmpty": "沒有符合的行。",
+      "partsHeading": "分割後的各部分",
+      "partLine": "{{index}}. {{at}} · {{length}} · 「{{text}}」",
+      "confirmHeading": "將此錄音分割為 {{count}} 則筆記？",
+      "confirmFirst": "第一部分：{{title}}",
+      "confirmList": "{{at}} · 「{{text}}」 · {{title}}",
+      "confirmUntitled": "標題將在分割後產生",
+      "confirmKept": "{{at}} · 保留為一個錄音",
+      "confirmIrreversible": "無法在此復原分割。",
+      "back": "返回",
+      "split": "分割為 {{count}} 則筆記…",
+      "confirmSplit": "分割",
+      "tooMany": "一次最多可以加入 {{max}} 個切分點。",
+      "transcriptChanged": "此次檢查開始後，逐字稿已變更。",
+      "reviewAgain": "重新檢查",
+      "startFailed": "無法查看逐字稿。",
+      "modelStopped": "AI 停止回應，因此其餘位置未經檢查。",
+      "controlTooShort": "這段錄音太短，無法進行 AI 自我檢查，請謹慎看待它的回答。",
+      "resume": "繼續檢查",
+      "confirmFirstRegenerated": "第一部分：分割後將重新產生標題"
     }
   },
   "dictionary": {
@@ -2383,6 +2448,11 @@
     "tools": {
       "search_notesStatus": "正在搜尋筆記...",
       "web_searchStatus": "正在搜尋網頁...",
+      "webSearchConfirmPrompt": "要在網路上搜尋「{{query}}」嗎？",
+      "webSearchAllow": "允許",
+      "webSearchDeny": "拒絕",
+      "webSearchDeclined": "已拒絕網路搜尋",
+      "webSearchStopped": "網頁搜尋已停止",
       "copy_to_clipboardStatus": "正在複製到剪貼簿...",
       "get_calendar_eventsStatus": "正在查看行事曆...",
       "get_noteStatus": "正在讀取筆記...",
@@ -2667,7 +2737,7 @@
       "namePlaceholder": "例如，衝刺回顧",
       "templateLabel": "筆記範本",
       "templatePlaceholder": "AI應如何組織會議筆記的說明...",
-      "actionItemsNote": "如果您的範本未提及，將自動包含行動事項部分。",
+      "actionItemsNote": "行動事項會自動彙整到獨立的部分，您不需要在範本中另外要求。",
       "cancel": "取消",
       "save": "儲存",
       "saving": "儲存中..."

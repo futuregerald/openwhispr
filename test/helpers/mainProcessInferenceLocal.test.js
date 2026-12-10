@@ -93,3 +93,31 @@ test("the supported provider list includes local", () => {
   assert.ok(MainProcessInference.SUPPORTED_PROVIDERS.includes("anthropic"));
   assert.ok(MainProcessInference.SUPPORTED_PROVIDERS.includes("gemini"));
 });
+
+// The debrief's first call can prefill ~78k tokens, which takes longer than
+// llama-server's 300 s default. A timeout the pipeline computes and this layer
+// drops is the same as no timeout at all.
+test("a request timeout reaches the local reasoning bridge", async () => {
+  const inference = makeInference();
+
+  await inference.processText("transcript text", {
+    provider: "local",
+    model: "gemma-4-e4b-it-q4_k_m",
+    systemPrompt: "Write the notes",
+    requestTimeoutMs: 600000,
+  });
+
+  assert.equal(localCalls[0].config.requestTimeoutMs, 600000);
+});
+
+test("no timeout is invented when the caller gives none", async () => {
+  const inference = makeInference();
+
+  await inference.processText("transcript text", {
+    provider: "local",
+    model: "gemma-4-e4b-it-q4_k_m",
+    systemPrompt: "Write the notes",
+  });
+
+  assert.equal(localCalls[0].config.requestTimeoutMs, undefined);
+});

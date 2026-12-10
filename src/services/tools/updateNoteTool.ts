@@ -1,5 +1,6 @@
 import type { ToolDefinition, ToolResult } from "./ToolRegistry";
 import { resolveFolderId } from "./utils";
+import { stripNoteContent } from "../../helpers/remoteImageStrip.js";
 
 export const updateNoteTool: ToolDefinition = {
   name: "update_note",
@@ -33,10 +34,10 @@ export const updateNoteTool: ToolDefinition = {
   async execute(args: Record<string, unknown>): Promise<ToolResult> {
     const id = args.id as number;
     const title = args.title as string | undefined;
-    const content = args.content as string | undefined;
+    const requestedContent = args.content as string | undefined;
     const folderName = args.folder as string | undefined;
 
-    if (!title && !content && !folderName) {
+    if (!title && !requestedContent && !folderName) {
       return {
         success: false,
         data: null,
@@ -50,6 +51,9 @@ export const updateNoteTool: ToolDefinition = {
         return { success: false, data: null, displayText: `Note with ID ${id} not found` };
       }
 
+      const content = stripNoteContent(requestedContent, {
+        storedTexts: [note.content, note.enhanced_content],
+      });
       const updates: Record<string, string | number | null> = {};
       if (title) updates.title = title;
       if (content) updates.content = content;
@@ -69,7 +73,6 @@ export const updateNoteTool: ToolDefinition = {
       if (!result.success) {
         return { success: false, data: null, displayText: "Failed to update note" };
       }
-
 
       const suffix = folderCreated ? ` (moved to new folder "${folderName}")` : "";
       return {

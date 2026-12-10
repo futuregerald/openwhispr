@@ -815,28 +815,28 @@ test("POST /v1/speakers/rename tells the live speaker identifier", async () => {
   });
 });
 
-test("POST /v1/speakers/rename schedules a notes regeneration for the renamed note", async () => {
+test("POST /v1/speakers/rename schedules no regeneration; the name sync follows the rename", async () => {
   const { ipc, calls } = renameIpc();
   await withBridge(ipc, async ({ request }) => {
     const res = await request("POST", "/v1/speakers/rename", {
       body: { note_id: 1, speaker_id: "speaker_0", display_name: "Priya" },
     });
     assert.equal(res.status, 200, "precondition: the route ran");
-    assert.deepEqual(calls.scheduled, [1]);
+    assert.deepEqual(calls.scheduled, []);
   });
 });
 
-// A profile_wide rename rewrites the transcript of every note the profile
-// appears in, so the notes of every one of them are now stale -- not only the
-// note named in the request.
-test("POST /v1/speakers/rename with profile_wide schedules every affected note", async () => {
+// A profile_wide rename changes the label in every note the profile appears in. The
+// notes follow through the name sync, which the database triggers; nothing here
+// regenerates them.
+test("POST /v1/speakers/rename with profile_wide schedules nothing and reports every note", async () => {
   const { ipc, calls } = renameIpc();
   await withBridge(ipc, async ({ request }) => {
     const res = await request("POST", "/v1/speakers/rename", {
       body: { note_id: 1, speaker_id: "speaker_0", display_name: "Priya", profile_wide: true },
     });
     assert.equal(res.status, 200, "precondition: the route ran");
-    assert.deepEqual(calls.scheduled, [1, 2]);
+    assert.deepEqual(calls.scheduled, []);
     assert.equal(res.json.data.notes_changed, 2, "the response body must be unchanged");
   });
 });
@@ -861,5 +861,45 @@ test("POST /v1/context/set returns the text it replaced", async () => {
       "without this the replaced text is gone with no way to restore it"
     );
     assert.equal(res.json.data.general, "Someone else entirely.");
+  });
+});
+
+test("PATCH /v1/notes/:id rebases an agent's enhanced_content that carries no base", async () => {
+  const written = [];
+  const rebases = [];
+  const forgotten = [];
+  const ipc = fakeIpcHandlers({
+    db: {
+      updateNote: (id, updates) => {
+        written.push({ id, updates });
+        return { success: true, note: { id, ...updates } };
+      },
+    },
+    noteSpeakerNameSync: {
+      rebaseIncoming: (id, content, base) => {
+        rebases.push({ id, content, base });
+        return content.includes("Speaker 2")
+          ? { content: content.replace("Speaker 2", "Alain"), rebased: true }
+          : { content, rebased: false };
+      },
+      forgetBases: (id) => forgotten.push(id),
+    },
+  });
+  await withBridge(ipc, async ({ request }) => {
+    const stale = await request("PATCH", "/v1/notes/7", {
+      body: { enhanced_content: "Speaker 2 spoke.", enhanced_base_digest: "d1", title: "T" },
+    });
+    assert.equal(stale.status, 200);
+    assert.deepEqual(rebases[0], { id: 7, content: "Speaker 2 spoke.", base: "d1" });
+    assert.deepEqual(written[0].updates, { enhanced_content: "Alain spoke.", title: "T" });
+    assert.deepEqual(forgotten, []);
+
+    await request("PATCH", "/v1/notes/7", { body: { enhanced_content: "Fresh." } });
+    assert.equal(rebases[1].base, undefined);
+    assert.deepEqual(written[1].updates, { enhanced_content: "Fresh." });
+    assert.deepEqual(forgotten, [7]);
+
+    await request("PATCH", "/v1/notes/7", { body: { title: "Only a title" } });
+    assert.equal(rebases.length, 2, "a write without enhanced_content is never rebased");
   });
 });

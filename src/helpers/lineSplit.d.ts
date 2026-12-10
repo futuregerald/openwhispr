@@ -44,3 +44,10 @@ export function detectedGapSuggestion(
   segments: readonly TimedSegment[],
   clockMs: number | null | undefined
 ): DetectedGapSuggestion | null;
+
+export function partOf(
+  piece: { count: number; startsAt: number; endsAt: number },
+  unit: "epoch-ms" | "relative-seconds",
+  clockMs: number | null | undefined,
+  zeroStamp: number
+): SplitPart;

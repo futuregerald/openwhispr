@@ -28,9 +28,7 @@
     },
     "pipeline": {
       "autoProcess": "Meetings automatisch verarbeiten",
-      "autoProcessDescription": "Nach jedem Meeting automatisch neu transkribieren, Titel generieren und Notizen erstellen",
-      "autoRegenerateNotes": "Notizen nach dem Umbenennen von Sprechern automatisch neu erstellen",
-      "autoRegenerateNotesDescription": "Erstellt die Notizen eines Meetings 60 Sekunden nach der letzten Sprecherumbenennung neu. Ersetzt werden nur von OpenWhispr erzeugte Notizen – von Hand bearbeitete bleiben unverändert."
+      "autoProcessDescription": "Nach jedem Meeting automatisch neu transkribieren, Titel generieren und Notizen erstellen"
     },
     "meetingDetection": {
       "title": "Besprechungserkennung",
@@ -85,10 +83,6 @@
     "agentChatTitle": "Agenten-Chat"
   },
   "dialog": {
-    "openLink": {
-      "title": "Link konnte nicht geöffnet werden",
-      "message": "Der Link konnte im Browser nicht geöffnet werden:\n{{url}}\n\nFehler: {{error}}"
-    },
     "loadFailure": {
       "title": "OpenWhispr konnte nicht geladen werden",
       "message": "OpenWhispr konnte die Benutzeroberfläche nicht laden.",
@@ -1796,7 +1790,8 @@
       "timeNow": "Jetzt",
       "minutesAgo": "vor {{count}}m",
       "hoursAgo": "vor {{count}}h",
-      "daysAgo": "vor {{count}}T"
+      "daysAgo": "vor {{count}}T",
+      "awaitingSplit": "Wartet auf eine Aufteilung"
     },
     "editor": {
       "untitled": "Unbenannt",
@@ -2088,7 +2083,7 @@
       "splitting": "Wird aufgeteilt…",
       "dismiss": "Ausblenden",
       "confirmTitle": "Diese Aufnahme in {{count}} Notizen aufteilen?",
-      "confirmDescription": "Jeder Anruf wird zu einer eigenen Notiz mit eigenen Notizen und eigenem Datum. Die erzeugten Notizen, die Sprechernamen und der Besprechungstyp bleiben beim ersten Anruf. Das lässt sich nicht rückgängig machen.",
+      "confirmDescription": "Jeder angekreuzte Schnitt wird zu einer eigenen Notiz mit eigenen Notizen und eigenem Datum. Nicht angekreuzte Schnitte bleiben in der Notiz und werden nicht erneut angeboten. Die Notizen dieser Aufnahme werden für den verbleibenden Teil neu geschrieben. Das lässt sich nicht rückgängig machen.",
       "done": "In {{count}} Notizen aufgeteilt.",
       "failed": "Nichts aufzuteilen — es wurde keine Grenze zwischen Anrufen gefunden.",
       "failedMissing": "Diese Notiz existiert nicht mehr.",
@@ -2098,7 +2093,15 @@
       "failedPartway": "Mitten im Vorgang ist etwas schiefgegangen. Einige Anrufe sind möglicherweise schon eigene Notizen – öffne die Notiz erneut, um nachzusehen.",
       "failedPipelineRunning": "Für diese Aufnahme werden noch Notizen erstellt. Versuche es erneut, wenn das abgeschlossen ist.",
       "failedUnknown": "Das Teilen konnte nicht abgeschlossen werden.",
-      "failedUnsafe": "Die Zeitangaben dieser Aufnahme lassen sich nicht zuverlässig teilen, daher wurde nichts geändert."
+      "failedUnsafe": "Die Zeitangaben dieser Aufnahme lassen sich nicht zuverlässig teilen, daher wurde nichts geändert.",
+      "messageWaiting": "Diese Aufnahme sieht aus wie {{count}} getrennte Gespräche. Die Notizen werden geschrieben, sobald du sie aufteilst oder als eine Aufnahme behältst.",
+      "splitCount": "In {{count}} Notizen aufteilen",
+      "keepAsOne": "Als eine Aufnahme behalten",
+      "howTo": "Um die Schnittstelle selbst zu wählen, zeige im Transkript auf eine Zeile und klicke auf die Schere. Während eines Gesprächs startet NEXT im Recorder eine neue Notiz.",
+      "waitForTranscript": "Du kannst aufteilen, sobald das Transkript fertig ist.",
+      "wholeRecordingNotes": "Diese Notizen beschreiben die ganze Aufnahme, bis sie aufgeteilt wird.",
+      "failedTooManyParts": "Du kannst höchstens 16 Schnitte auf einmal setzen, also 17 Notizen. Entferne einige Haken und versuche es erneut.",
+      "failedNoCuts": "Nichts war angehakt, daher wurde nichts aufgeteilt."
     },
     "reprocessAll": {
       "label": "Alle Meetings neu verarbeiten",
@@ -2140,6 +2143,68 @@
       "commit": "In zwei Notizen teilen",
       "splitHere": "Hier teilen",
       "unsafe": "Die Zeitangaben dieser Aufnahme lassen sich nicht zuverlässig teilen"
+    },
+    "splitReview": {
+      "title": "Wähle, wo aufgeteilt wird",
+      "silenceMinutes": "{{minutes}} Min.",
+      "silenceHoursMinutes": "{{hours}} Std. {{minutes}} Min.",
+      "silenceDaysHours": "{{days}} T. {{hours}} Std.",
+      "afterSilence": "{{at}} · nach {{silence}} Stille",
+      "startsWith": "Neues Gespräch beginnt: „{{text}}“",
+      "noneChosen": "Wähle mindestens eine Stelle zum Aufteilen.",
+      "cutLabel": "Bei {{at}} aufteilen",
+      "description": "OpenWhispr hat nach Stellen gesucht, an denen ein Gespräch enden und ein anderes beginnen könnte. Hake an, wo geschnitten werden soll; nichts ändert sich, bevor du bestätigst.",
+      "open": "Aufteilen…",
+      "openTitle": "Diese Aufnahme in separate Notizen aufteilen",
+      "heading": "Stellen, an denen ein Gespräch enden und ein anderes beginnen könnte: {{count}}",
+      "progress": "KI hat {{done}} von {{total}} geprüft",
+      "stop": "Stopp",
+      "loading": "Transkript wird durchsucht…",
+      "noCandidates": "Keine wahrscheinlichen Stellen gefunden. Du kannst an jeder Zeile einen Schnitt setzen.",
+      "noModel": "Nur Vorschläge aus dem Transkript. Die KI-Prüfung ist nicht verfügbar.",
+      "controlFailed": "Die KI hat auch dort ein neues Gespräch gesehen, wo keines ist. Prüfe ihre Antworten bei dieser Notiz daher besonders genau.",
+      "controlNotRun": "Die Selbstprüfung der KI konnte nicht laufen. Prüfe ihre Antworten daher besonders genau.",
+      "busy": "Die KI schreibt gerade Notizen. Einige Stellen wurden nicht geprüft.",
+      "reasonGap": "lange Stille",
+      "reasonFarewell": "Verabschiedung",
+      "reasonOpening": "Begrüßung",
+      "reasonTurnover": "andere Personen",
+      "verdictQueued": "Wartet auf Prüfung",
+      "verdictChecking": "Wird geprüft…",
+      "verdictYes": "Sieht nach einem neuen Gespräch aus",
+      "verdictNo": "Dasselbe Gespräch",
+      "verdictUnsure": "Unsicher",
+      "verdictNotChecked": "Nicht geprüft",
+      "checkAgain": "Erneut prüfen",
+      "checkWithAi": "Mit KI prüfen",
+      "quotesLabel": "Weil: „{{before}}“ … „{{after}}“",
+      "expand": "Mehr anzeigen",
+      "collapse": "Weniger anzeigen",
+      "titlePlaceholder": "Titel (leer lassen, dann wird er nach dem Aufteilen geschrieben)",
+      "useSuggestion": "Vorschlag übernehmen",
+      "firstTitle": "Titel des ersten Teils",
+      "addCut": "Schnitt an einer Zeile hinzufügen…",
+      "addCutFilter": "Zeilen filtern",
+      "addCutEmpty": "Keine passenden Zeilen.",
+      "partsHeading": "Teile nach dem Aufteilen",
+      "partLine": "{{index}}. {{at}} · {{length}} · „{{text}}“",
+      "confirmHeading": "Diese Aufnahme in {{count}} Notizen aufteilen?",
+      "confirmFirst": "Erster Teil: {{title}}",
+      "confirmList": "{{at}} · „{{text}}“ · {{title}}",
+      "confirmUntitled": "Titel wird nach dem Aufteilen geschrieben",
+      "confirmKept": "{{at}} · bleibt eine Aufnahme",
+      "confirmIrreversible": "Das Aufteilen kann hier nicht rückgängig gemacht werden.",
+      "back": "Zurück",
+      "split": "In {{count}} Notizen aufteilen…",
+      "confirmSplit": "Aufteilen",
+      "tooMany": "Du kannst höchstens {{max}} Schnitte auf einmal setzen.",
+      "transcriptChanged": "Das Transkript hat sich seit Beginn dieser Prüfung geändert.",
+      "reviewAgain": "Erneut prüfen lassen",
+      "startFailed": "Das Transkript konnte nicht durchsucht werden.",
+      "modelStopped": "Die KI hat aufgehört zu antworten, daher wurden die übrigen Stellen nicht geprüft.",
+      "controlTooShort": "Diese Aufnahme ist zu kurz für die Selbstprüfung der KI. Prüfe ihre Antworten daher besonders genau.",
+      "resume": "Prüfung fortsetzen",
+      "confirmFirstRegenerated": "Erster Teil: Der Titel wird nach dem Teilen neu geschrieben"
     }
   },
   "dictionary": {
@@ -2383,6 +2448,11 @@
     "tools": {
       "search_notesStatus": "Notizen werden durchsucht...",
       "web_searchStatus": "Websuche...",
+      "webSearchConfirmPrompt": "Das Web nach \"{{query}}\" durchsuchen?",
+      "webSearchAllow": "Erlauben",
+      "webSearchDeny": "Ablehnen",
+      "webSearchDeclined": "Websuche abgelehnt",
+      "webSearchStopped": "Websuche gestoppt",
       "copy_to_clipboardStatus": "In Zwischenablage kopieren...",
       "get_calendar_eventsStatus": "Kalender wird geprüft...",
       "get_noteStatus": "Notiz wird gelesen...",
@@ -2667,7 +2737,7 @@
       "namePlaceholder": "z.B. Sprint-Retrospektive",
       "templateLabel": "Notizvorlage",
       "templatePlaceholder": "Anweisungen, wie die KI die Meeting-Notizen strukturieren soll...",
-      "actionItemsNote": "Ein Abschnitt mit Aktionspunkten wird automatisch hinzugefügt, wenn Ihre Vorlage ihn nicht erwähnt.",
+      "actionItemsNote": "Aktionspunkte werden automatisch in einem eigenen Abschnitt gesammelt, Sie müssen sie nicht anfordern.",
       "cancel": "Abbrechen",
       "save": "Speichern",
       "saving": "Speichern..."

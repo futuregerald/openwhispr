@@ -96,20 +96,30 @@ Who the customer is (if mentioned), their role, and what prompted this call.
 ### Feature Requests & Wishlist
 Specific capabilities or changes the customer asked for, with context on why they need them.
 
-### Commitments Made
-Separate clearly:
-- **Customer-facing commitments:** What we told the customer we'd do (be precise — these are promises)
-- **Internal follow-ups:** What we need to do internally that wasn't communicated to the customer
-
 ### Customer Sentiment
 How did the customer seem? Satisfied, frustrated, neutral, enthusiastic? Did the call end on a positive or negative note? Any churn risk signals?`,
     keywordRules: ["customer call", "client call", "customer meeting", "client meeting", "sales call"],
   },
 ];
 
+function upgradeBuiltinMeetingTypes(db) {
+  const update = db.prepare(
+    "UPDATE meeting_types SET template = ?, keyword_rules = ? WHERE is_builtin = 1 AND name = ? AND (template IS NOT ? OR keyword_rules IS NOT ?)"
+  );
+  let changed = 0;
+  const transaction = db.transaction(() => {
+    for (const type of BUILTIN_MEETING_TYPES) {
+      const rules = JSON.stringify(type.keywordRules || []);
+      changed += update.run(type.template, rules, type.name, type.template, rules).changes;
+    }
+  });
+  transaction();
+  return changed;
+}
+
 function seedMeetingTypes(db) {
   const existing = db.prepare("SELECT COUNT(*) as c FROM meeting_types WHERE is_builtin = 1").get();
-  if (existing.c > 0) return;
+  if (existing.c > 0) return upgradeBuiltinMeetingTypes(db);
 
   const insert = db.prepare(
     "INSERT INTO meeting_types (name, template, is_builtin, keyword_rules) VALUES (?, ?, 1, ?)"
@@ -120,6 +130,7 @@ function seedMeetingTypes(db) {
     }
   });
   transaction();
+  return 0;
 }
 
 module.exports = { seedMeetingTypes, BUILTIN_MEETING_TYPES };

@@ -1,5 +1,5 @@
 import { detectCallBoundaries } from "./callBoundaries.js";
-import { cutReportAt, timePositionOfIndex } from "./lineCut.js";
+import { cutReportAt, firstLineInTime, timePositionOfIndex } from "./lineCut.js";
 import { splitSafetyOf } from "./splitSafety.js";
 
 const FAILURE_KEY_BY_REASON = {
@@ -15,6 +15,10 @@ const FAILURE_KEY_BY_REASON = {
   "split-failed-partway": "notes.callSplit.failedPartway",
   "pipeline-running": "notes.callSplit.failedPipelineRunning",
   "transcript-changed": "notes.splitAtLine.failedTranscriptChanged",
+  "cut-not-found": "notes.callSplit.failedStale",
+  "too-many-parts": "notes.callSplit.failedTooManyParts",
+  "no-cuts-chosen": "notes.callSplit.failedNoCuts",
+  "duplicate-cut": "notes.splitAtLine.failedInvalidLine",
 };
 
 export function splitFailureKey(reason) {
@@ -72,7 +76,7 @@ const absoluteMsOf = (stamp, unit, clockMs) => {
 const secondsOf = (stamp, unit, zeroStamp) =>
   unit === "epoch-ms" ? (stamp - zeroStamp) / 1000 : stamp;
 
-const partOf = (piece, unit, clockMs, zeroStamp) => ({
+export const partOf = (piece, unit, clockMs, zeroStamp) => ({
   count: piece.count,
   startsAtMs: absoluteMsOf(piece.startsAt, unit, clockMs),
   endsAtMs: absoluteMsOf(piece.endsAt, unit, clockMs),
@@ -95,13 +99,6 @@ export function splitPreview(segments, lineIndex, clockMs) {
       second.indices.some((index) => index < lineIndex),
   };
 }
-
-const firstLineInTime = (segments, indices) =>
-  indices.reduce((best, index) => {
-    const stamp = segments[index].timestamp;
-    const bestStamp = segments[best].timestamp;
-    return stamp < bestStamp || (stamp === bestStamp && index < best) ? index : best;
-  });
 
 export function detectedGapSuggestion(segments, clockMs) {
   if (!Array.isArray(segments) || segments.length === 0) return null;

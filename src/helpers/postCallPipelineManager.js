@@ -1,17 +1,28 @@
 const fs = require("fs");
 const { digestGeneratedNotes } = require("./generatedNotesDigest");
+const {
+  captureSpeakerNames,
+  planRenames,
+  advanceRecord,
+  rewriteSpeakerNames,
+  recordLabels,
+  parseRecord: parseSpeakerNamesRecord,
+  speakerIndependentFingerprint,
+} = require("./noteSpeakerNames");
+const { normaliseGeneratedNotes } = require("./formatGeneratedNotes");
+const { stripRemoteImages } = require("./remoteImageStrip.js");
+const { createFenceToken, fenceBlock, redactLabel, redactUntrusted } = require("./promptFence.js");
+const { buildTypedNotesPrompt, GENERIC_NOTES_PROMPT, TITLE_PROMPT } = require("./notesPrompts");
 const debugLogger = require("./debugLogger");
 const { computeTranscriptDiff } = require("./transcriptDiff");
 const { retranscribeNoteTranscript } = require("./retranscribeNoteTranscript");
 const { i18nMain, SUPPORTED_UI_LANGUAGES } = require("./i18nMain");
 const { MainProcessInference } = require("./mainProcessInference");
 const { runNoteAction } = require("./noteActionRunner");
+const { segmentOffsetsSeconds } = require("./transcriptSegmentIndex");
 const { markZeroForNote } = require("./recordingMarks");
-const {
-  formatUserContextBlock,
-  fitUserContextBlock,
-  neutraliseContextMarkers,
-} = require("./userContextBlock.js");
+const { noteAwaitsSplit } = require("./noteAwaitsSplit");
+const { formatUserContextBlock, fitUserContextBlock } = require("./userContextBlock.js");
 const { resolveSpeaker, buildSpeakerMappings } = require("./transcriptFormatter");
 const {
   CHARS_PER_TOKEN,
@@ -25,11 +36,15 @@ const {
   SECTIONS,
   buildSectionPrompt,
   debriefSystemPrompt,
+  gapsInstruction,
   renderDebriefTranscript,
   resolveRecorderLabel,
+  prepareDebriefSegments,
   topicsInstruction,
 } = require("./meetingDebriefPrompts");
-const { runMeetingDebrief } = require("./meetingDebriefRunner");
+const { runMeetingDebrief, DEBRIEF_DEFAULT_DEADLINE_MS } = require("./meetingDebriefRunner");
+const { planTodoPass, todoPassTiming } = require("./todoPass");
+const { isEnglishTranscript } = require("./todoPassPrompts");
 
 const STEP_ORDER = ["retranscribe", "splitCalls", "classify", "title", "notes"];
 
@@ -85,96 +100,13 @@ function localizedTitlePlaceholders() {
   return cachedTitlePlaceholders;
 }
 
-function buildTypedNotesPrompt(meetingType) {
-  return `You are a sharp, thorough meeting notes assistant that captures not just what was said, but what it means. You will receive a transcript with speaker labels.
-
-Meeting type: ${meetingType.name}
-
-Produce notes in the following structure. Start with the standard sections, then follow the type-specific template.
-
-## TL;DR
-3-5 bullets. Lead each with **topic in bold**, then what happened + the "so what." Flag urgent items last with **[Urgent]**.
-
-## Meeting Overview
-One short paragraph: purpose of this meeting, who was there (list all speakers by name), and overall tone.
-
-## Topics Covered
-${meetingType.template}
-
-## Decisions & Open Items
-- **Decided:** [list decisions]
-- **Still open:** [list unresolved items]
-
-## Action Items
-Use checkboxes. Attribute to the responsible person. Include deadlines if mentioned.
-- [ ] **[Person]:** [Specific action] — [deadline if stated]
-
-## Key Takeaways
-2-3 sentences of honest analysis: implications, risks, soft commitments, things carefully avoided or left unsaid.
-
-FORMAT RULES (strict):
-- Do NOT repeat the meeting title — the app already shows it.
-- Do NOT use tables, horizontal rules, or block quotes.
-- Use markdown headings (##, ###) and bullet points for scannability.
-- Keep the tone professional but direct. Capture meaning and sentiment, not just words.
-- Refer to each person by exactly the label the transcript uses. Never present a \`Speaker N\` label and a name as one identity. If someone is named only in what was said, write it as \`Speaker 3 (introduced themselves as Jay)\` so the reader can see the name came from the conversation and not from voice identification.
-- Preserve important quotes or commitments verbatim when they carry weight.`;
-}
-
-const GENERIC_NOTES_PROMPT = `You are a sharp, thorough meeting notes assistant that captures not just what was said, but what it means. You will receive a transcript with speaker labels.
-
-Produce notes in the following structure. Every section is mandatory — omit a section ONLY if it truly has zero content.
-
-## TL;DR
-3-5 bullets maximum. Written for someone who will read nothing else.
-- Lead each bullet with the **topic in bold**, then what happened + the "so what" (not just "discussed X" but "discussed X, agreed to Y, [Person] needs to do Z")
-- If there's a time-sensitive item, flag it last with **[Urgent]**
-
-## Meeting Overview
-One short paragraph: what was the purpose of this meeting, who was there (list all speakers by name), and the overall tone (e.g., collaborative, tense, productive, exploratory). This orients the reader.
-
-## Topics Covered
-One subsection per distinct topic. Order by importance, not chronology.
-
-For each topic:
-### [Topic Name]
-**What was discussed:** Concise summary — who said what, positions taken, information shared. Use speaker names.
-**Decisions made:** Bullet list of decisions, or "None" if the topic was discussed but nothing was decided.
-**Open questions:** Anything unresolved, deferred, or needing follow-up.
-
-## Decisions & Open Items
-Quick-reference summary:
-- **Decided:** [list decisions made]
-- **Still open:** [list unresolved items, deferred questions]
-
-## Action Items
-Use checkboxes. Attribute each item to the responsible person where clear. Include deadlines if mentioned.
-- [ ] **[Person]:** [Specific action] — [deadline if stated]
-
-## Key Takeaways
-2-3 sentences of honest analysis: What does this meeting mean? What are the implications? Are there risks, soft commitments, or things that were carefully avoided? This is the "read between the lines" section — note hedging, enthusiasm gaps, or topics that probably should have been raised but weren't.
-
-FORMAT RULES (strict):
-- Do NOT repeat the meeting title — the app already shows it.
-- Do NOT use tables, horizontal rules, or block quotes.
-- Use markdown headings (##, ###) and bullet points for scannability.
-- Keep the tone professional but direct. Capture meaning and sentiment, not just words.
-- Consolidate repeated points — don't echo every utterance.
-- Refer to each person by exactly the label the transcript uses. Never present a \`Speaker N\` label and a name as one identity. If someone is named only in what was said, write it as \`Speaker 3 (introduced themselves as Jay)\` so the reader can see the name came from the conversation and not from voice identification.
-- Preserve important quotes or specific commitments verbatim when they carry weight.`;
-
-const TITLE_PROMPT = `Generate a concise 3-8 word title for this meeting. Return ONLY the title text, nothing else — no quotes, no prefix, no explanation.
-
-You are given a participant roster and excerpts from the beginning, middle and end of the meeting. Use all of it. The opening minutes are usually greetings, logistics and audio checks, and almost never describe what the meeting was actually for.
-
-When the meeting is between two people, name the other person — "1:1 with Mike" beats "Discussion About Projects". Never present a \`Speaker N\` label and a name as one identity, and never put a bare \`Speaker N\` in a title; if nobody is identified by name, describe the subject instead.`;
-
 // Must not become a flat number. The title step is fatal to the run
 // (`if (titleResult.error) return;`) and a local model refuses a prompt over
 // `contextSize * PROMPT_SHARE` -- 1228 tokens at the 2048 floor -- so a fixed
 // 6k digest costs the user their notes as well as their title.
 const CLOUD_DIGEST_CHARS = 6000;
 const LEGACY_DIGEST_CHARS = 2000;
+const TRANSCRIPT_FENCE_NOTE = "Lines are 'Speaker: words'.";
 const DIGEST_BUDGET_MARGIN = 0.85;
 const MIN_DIGEST_CHARS = 1200;
 const MAX_ROSTER_NAMES = 8;
@@ -194,7 +126,21 @@ const DEBRIEF_PROPAGATED_ERROR_CODES = new Set(["LOCAL_INFERENCE_ABORTED"]);
 // One budget for the notes step as a whole, so attempting the debrief first can
 // never add to the worst case the chunked path already had on its own.
 const NOTES_TOTAL_BUDGET_MS = 30 * 60 * 1000;
-const NOTES_MIN_FALLBACK_BUDGET_MS = 60 * 1000;
+const NOTES_CHUNKED_RESERVE_MS = 10 * 60 * 1000;
+const DEBRIEF_PREFILL_TOKENS_PER_SECOND = 200;
+const DEBRIEF_TIME_MARGIN = 1.5;
+const DEBRIEF_MIN_REQUEST_TIMEOUT_MS = 5 * 60 * 1000;
+
+function debriefTiming(largestPromptTokens) {
+  const prefillMs = (largestPromptTokens / DEBRIEF_PREFILL_TOKENS_PER_SECOND) * 1000;
+  const allowanceMs = Math.round(DEBRIEF_TIME_MARGIN * prefillMs);
+  const deadlineMs = DEBRIEF_DEFAULT_DEADLINE_MS + allowanceMs;
+  return {
+    requestTimeoutMs: Math.max(DEBRIEF_MIN_REQUEST_TIMEOUT_MS, allowanceMs),
+    deadlineMs,
+    affordable: deadlineMs <= NOTES_TOTAL_BUDGET_MS - NOTES_CHUNKED_RESERVE_MS,
+  };
+}
 
 // `maxTokens` counts real model tokens; `estimatePromptTokens` divides characters
 // by 3.6. Measured over 39 real probe answers, this model emits up to 4.67
@@ -210,15 +156,26 @@ const DEBRIEF_WORST_CASE_ANALYSIS = "x".repeat(
   )
 );
 
-function longestDebriefSectionInstruction(meetingTypeTemplate) {
-  return SECTIONS.map((section) =>
-    section.name === DEBRIEF_TOPICS_SECTION
-      ? topicsInstruction(meetingTypeTemplate)
-      : section.instruction
-  ).reduce((longest, instruction) => (instruction.length > longest.length ? instruction : longest));
+const DEBRIEF_GAPS_SECTION = "gaps";
+
+function debriefSectionInstructionCandidates(meetingTypeTemplate) {
+  return SECTIONS.flatMap((section) => {
+    if (section.name === DEBRIEF_TOPICS_SECTION) return [topicsInstruction(meetingTypeTemplate)];
+    if (section.name === DEBRIEF_GAPS_SECTION) {
+      return [gapsInstruction("interview"), gapsInstruction("other")];
+    }
+    return [section.instruction];
+  });
 }
 
-const debriefSubStageFor = (phase) => (phase === "writing" ? "writing" : "analyzing");
+function longestDebriefSectionInstruction(meetingTypeTemplate) {
+  return debriefSectionInstructionCandidates(meetingTypeTemplate).reduce((longest, instruction) =>
+    instruction.length > longest.length ? instruction : longest
+  );
+}
+
+const debriefSubStageFor = (phase) =>
+  phase === "writing" || phase === "todo" ? "writing" : "analyzing";
 
 class PostCallPipelineManager {
   constructor({
@@ -230,9 +187,11 @@ class PostCallPipelineManager {
     convertToWav,
     resolveModelContext = null,
     notesRegenerationScheduler = null,
+    speakerNameSync = null,
     onNoteCreated = undefined,
     onNoteReindexed = undefined,
     enqueueChildPipeline = undefined,
+    onNotesAwaitSplit = undefined,
   }) {
     this._broadcast = broadcast;
     this._db = databaseManager;
@@ -241,15 +200,18 @@ class PostCallPipelineManager {
     this._inference = inference;
     this._convertToWav = convertToWav;
     this._notesRegenerationScheduler = notesRegenerationScheduler;
+    this._speakerNameSync = speakerNameSync;
     this._onNoteCreated = onNoteCreated;
     this._onNoteReindexed = onNoteReindexed;
     this._enqueueChildPipeline = enqueueChildPipeline;
+    this._onNotesAwaitSplit = onNotesAwaitSplit;
     // Absent in the tests that construct this manager directly, and absent for
     // any caller with no local model available; both fall back to one call.
     this._resolveModelContext = resolveModelContext;
   }
 
   async run(noteId, options = {}) {
+    this._emitStatus(noteId, "pipeline", "running");
     const note = this._db.getNote(noteId);
     if (!note) {
       this._emitStatus(noteId, "retranscribe", "error", "Note not found");
@@ -302,12 +264,18 @@ class PostCallPipelineManager {
     // window.
     if (fromIndex <= 3) {
       if (await this._mayGenerateTitle(noteId)) {
+        const titleNames = this._captureSpeakerNames(
+          noteId,
+          this._transcriptAsOfNow(noteId, transcript)
+        );
         const titleResult = await this._runStep(noteId, "title", () =>
           this._generateTitle(noteId, this._transcriptAsOfNow(noteId, transcript))
         );
         if (titleResult.error) return;
         if (titleResult.value && (await this._mayGenerateTitle(noteId))) {
-          this._db.updateNote(noteId, { title: titleResult.value });
+          const title = this._titleWithLandedRenames(noteId, titleResult.value, titleNames);
+          this._db.updateNote(noteId, { title });
+          this._stampGeneratedTitle(noteId, title);
           this._broadcastNoteUpdate(noteId);
         }
       } else {
@@ -317,15 +285,21 @@ class PostCallPipelineManager {
 
     // Step 5: Generate notes
     if (fromIndex <= 4) {
-      const transcriptGeneratedFrom = this._transcriptAsOfNow(noteId, transcript);
-      const notesResult = await this._runStep(noteId, "notes", () =>
-        this._generateNotes(noteId, transcriptGeneratedFrom)
-      );
-      if (notesResult.error) return;
-      if (notesResult.value) {
-        this._db.updateNote(noteId, this._generatedNotesUpdate(notesResult.value));
-        this._broadcastNoteUpdate(noteId);
-        this._rescheduleIfTranscriptMovedOn(noteId, transcriptGeneratedFrom);
+      if (options.allowOverwrite !== true && (await this._notesAwaitSplit(noteId))) {
+        this._emitAwaitingSplit(noteId);
+      } else {
+        const transcriptGeneratedFrom = this._transcriptAsOfNow(noteId, transcript);
+        const speakerNames = this._captureSpeakerNames(noteId, transcriptGeneratedFrom);
+        const notesResult = await this._runStep(noteId, "notes", () =>
+          this._generateNotes(noteId, transcriptGeneratedFrom)
+        );
+        if (notesResult.error) return;
+        if (notesResult.value) {
+          this._db.updateNote(noteId, this._generatedNotesUpdate(notesResult.value));
+          this._recordGeneratedSpeakerNames(noteId, speakerNames);
+          this._broadcastNoteUpdate(noteId);
+          this._rescheduleIfTranscriptMovedOn(noteId, transcriptGeneratedFrom);
+        }
       }
     }
 
@@ -333,6 +307,7 @@ class PostCallPipelineManager {
   }
 
   async runSingleStep(noteId, step, options = {}) {
+    this._emitStatus(noteId, "pipeline", "running");
     const note = this._db.getNote(noteId);
     if (!note) {
       this._emitStatus(noteId, step, "error", "Note not found");
@@ -341,7 +316,20 @@ class PostCallPipelineManager {
 
     const transcript = note.transcript || note.content;
 
-    if (step === "notes") {
+    if (step === "notes" && options.onlyIfMissing === true && this._hasStoredNotes(note)) {
+      debugLogger.info(
+        "Pipeline: notes already exist, nothing to write",
+        { noteId, reason: "only-if-missing" },
+        "meeting"
+      );
+    } else if (
+      step === "notes" &&
+      options.allowOverwrite !== true &&
+      (await this._notesAwaitSplit(noteId))
+    ) {
+      this._emitAwaitingSplit(noteId);
+    } else if (step === "notes") {
+      const speakerNames = this._captureSpeakerNames(noteId, transcript);
       const result = await this._runStep(noteId, "notes", () =>
         this._generateNotes(noteId, transcript)
       );
@@ -351,6 +339,7 @@ class PostCallPipelineManager {
         this._storedNotesAreStillMachineGenerated(noteId, options.allowOverwrite !== true)
       ) {
         this._db.updateNote(noteId, this._generatedNotesUpdate(result.value));
+        this._recordGeneratedSpeakerNames(noteId, speakerNames);
         this._broadcastNoteUpdate(noteId);
       }
     } else if (step === "classify") {
@@ -362,16 +351,66 @@ class PostCallPipelineManager {
         this._broadcastNoteUpdate(noteId);
       }
     } else if (step === "title") {
+      const titleGuarded = options.onlyIfTitleGenerated === true;
+      if (titleGuarded && !this._titleStillGenerated(noteId)) {
+        this._emitStatus(noteId, "title", "skipped");
+        this._emitStatus(noteId, "pipeline", "complete");
+        return;
+      }
+      const titleNames = this._captureSpeakerNames(noteId, transcript);
       const result = await this._runStep(noteId, "title", () =>
         this._generateTitle(noteId, transcript)
       );
-      if (!result.error && result.value) {
-        this._db.updateNote(noteId, { title: result.value });
+      if (!result.error && result.value && (!titleGuarded || this._titleStillGenerated(noteId))) {
+        const title = this._titleWithLandedRenames(noteId, result.value, titleNames);
+        this._db.updateNote(noteId, { title });
+        this._stampGeneratedTitle(noteId, title);
         this._broadcastNoteUpdate(noteId);
       }
     }
 
     this._emitStatus(noteId, "pipeline", "complete");
+  }
+
+  _titleStillGenerated(noteId) {
+    const note = this._db.getNote(noteId);
+    return (
+      note?.title_generated_hash != null &&
+      digestGeneratedNotes(note.title ?? "") === note.title_generated_hash
+    );
+  }
+
+  _hasStoredNotes(note) {
+    return Boolean(note && note.enhanced_content && String(note.enhanced_content).trim());
+  }
+
+  async _notesAwaitSplit(noteId) {
+    try {
+      if (!(await noteAwaitsSplit(this._db.getNote(noteId)))) return false;
+      return this._db.getNote(noteId)?.call_split_dismissed !== 1;
+    } catch (err) {
+      debugLogger.warn(
+        "Pipeline: could not check whether the recording waits for a split, writing the notes",
+        { noteId, error: err.message },
+        "meeting"
+      );
+      return false;
+    }
+  }
+
+  _emitAwaitingSplit(noteId) {
+    this._onNotesAwaitSplit?.(noteId);
+    this._broadcast("post-call-pipeline-status", {
+      noteId,
+      step: "notes",
+      status: "skipped",
+      reason: "awaiting-split",
+    });
+    debugLogger.info(
+      "Pipeline: notes wait for the recording to be split or kept as one",
+      { noteId },
+      "meeting"
+    );
   }
 
   // Reads the note itself rather than trusting run()'s snapshot: re-transcription
@@ -411,7 +450,10 @@ class PostCallPipelineManager {
   _rescheduleIfTranscriptMovedOn(noteId, transcriptGeneratedFrom) {
     if (!this._notesRegenerationScheduler) return;
     try {
-      if (this._transcriptAsOfNow(noteId, transcriptGeneratedFrom) === transcriptGeneratedFrom) {
+      if (
+        speakerIndependentFingerprint(this._transcriptAsOfNow(noteId, transcriptGeneratedFrom)) ===
+        speakerIndependentFingerprint(transcriptGeneratedFrom)
+      ) {
         return;
       }
       debugLogger.info(
@@ -429,10 +471,94 @@ class PostCallPipelineManager {
     }
   }
 
+  setNoteSpeakerNameSync(speakerNameSync) {
+    this._speakerNameSync = speakerNameSync;
+  }
+
+  _speakerMappingsFor(noteId) {
+    const mappings = {};
+    for (const row of this._db.getSpeakerMappings?.(noteId) || []) {
+      mappings[row.speaker_id] = row.display_name;
+    }
+    return mappings;
+  }
+
+  _captureSpeakerNames(noteId, transcript) {
+    try {
+      const segments = parseTranscriptSegments(transcript) || [];
+      const previous = parseSpeakerNamesRecord(this._db.getNote(noteId)?.enhanced_speaker_names);
+      return captureSpeakerNames(
+        segments,
+        this._speakerMappingsFor(noteId),
+        i18nMain.t("transcript.speaker.you"),
+        previous
+      );
+    } catch (err) {
+      debugLogger.warn(
+        "Pipeline: could not record the speaker names the notes are written with",
+        { noteId, error: err.name },
+        "meeting"
+      );
+      return null;
+    }
+  }
+
+  _titleWithLandedRenames(noteId, title, snapshot) {
+    if (!snapshot) return title;
+    try {
+      const segments = parseTranscriptSegments(this._db.getNote(noteId)?.transcript) || [];
+      const plan = planRenames(
+        snapshot,
+        segments,
+        this._speakerMappingsFor(noteId),
+        i18nMain.t("transcript.speaker.you")
+      );
+      if (plan.pairs.length === 0) return title;
+      return rewriteSpeakerNames(title, plan.pairs, {
+        plain: true,
+        protectedNames: recordLabels(snapshot, advanceRecord(snapshot, plan, segments)),
+      }).text;
+    } catch (err) {
+      debugLogger.warn(
+        "Pipeline: could not apply a speaker rename to the generated title",
+        { noteId, error: err.name },
+        "meeting"
+      );
+      return title;
+    }
+  }
+
+  _recordGeneratedSpeakerNames(noteId, record) {
+    try {
+      this._speakerNameSync?.forgetBases(noteId);
+      if (record) this._db.setNoteSpeakerNames?.(noteId, record);
+    } catch (err) {
+      debugLogger.warn(
+        "Pipeline: could not store the speaker names the notes are written with",
+        { noteId, error: err.message },
+        "meeting"
+      );
+    }
+    this._speakerNameSync?.request(noteId);
+  }
+
+  _stampGeneratedTitle(noteId, title) {
+    try {
+      this._db.setTitleGeneratedHash?.(noteId, digestGeneratedNotes(title));
+    } catch (err) {
+      debugLogger.warn(
+        "Pipeline: could not stamp the generated title",
+        { noteId, error: err.message },
+        "meeting"
+      );
+    }
+  }
+
   _generatedNotesUpdate(value) {
+    const content = stripRemoteImages(normaliseGeneratedNotes(value));
     return {
-      enhanced_content: value,
-      enhanced_generated_hash: digestGeneratedNotes(value),
+      enhanced_content: content,
+      enhanced_generated_hash: digestGeneratedNotes(content),
     };
   }
 
@@ -705,6 +831,7 @@ class PostCallPipelineManager {
       transcript_origin_ms: null,
       transcript_origin_source: "unanchored",
     });
+    this._db.reanchorSpeakerNames?.(noteId, previousTranscript, result.transcript);
 
     this._broadcast("post-call-pipeline-status", {
       noteId,
@@ -728,10 +855,11 @@ class PostCallPipelineManager {
 
     let title;
     try {
-      title = await this._inference.processText(
-        this._transcriptDigest(noteId, transcript, budget),
-        { ...config, systemPrompt, temperature: 0.3 }
-      );
+      title = await this._inference.processText(this._fencedDigest(noteId, transcript, budget), {
+        ...config,
+        systemPrompt,
+        temperature: 0.3,
+      });
     } catch (err) {
       if (err?.code !== "LOCAL_CONTEXT_EXCEEDED") throw err;
       debugLogger.warn(
@@ -740,12 +868,12 @@ class PostCallPipelineManager {
         "meeting"
       );
       title = await this._inference.processText(
-        this._transcriptDigest(noteId, transcript, LEGACY_DIGEST_CHARS),
+        this._fencedDigest(noteId, transcript, LEGACY_DIGEST_CHARS),
         { ...config, systemPrompt, temperature: 0.3 }
       );
     }
 
-    const cleaned = title.trim().replace(/^["']|["']$/g, "");
+    const cleaned = redactLabel(title).replace(/^["']|["']$/g, "");
     return cleaned.length > 0 && cleaned.length < 100 ? cleaned : null;
   }
 
@@ -806,7 +934,20 @@ class PostCallPipelineManager {
     }
   }
 
-  _transcriptDigest(noteId, transcript, budgetChars) {
+  _fencedDigest(noteId, transcript, budgetChars) {
+    const token = createFenceToken();
+    const frame = { name: "TRANSCRIPT", token, note: TRANSCRIPT_FENCE_NOTE };
+    const overhead = fenceBlock({ ...frame, body: "" }).length;
+    const digest = this._transcriptDigest(
+      noteId,
+      transcript,
+      Math.max(0, budgetChars - overhead),
+      token
+    );
+    return fenceBlock({ ...frame, body: digest });
+  }
+
+  _transcriptDigest(noteId, transcript, budgetChars, fenceToken) {
     const segments = this._transcriptSegments(noteId, transcript);
     const roster = this._participantRoster(segments);
     const rosterLine = roster ? `Participants: ${roster}\n\n` : "";
@@ -817,7 +958,10 @@ class PostCallPipelineManager {
         : this._plainTextLines(this._flattenTranscript(noteId, transcript));
 
     const sampled = this._sampleLines(lines, Math.max(0, budgetChars - rosterLine.length));
-    return neutraliseContextMarkers(`${rosterLine}${sampled}`).slice(0, Math.max(0, budgetChars));
+    return redactUntrusted(`${rosterLine}${sampled}`, fenceToken).slice(
+      0,
+      Math.max(0, budgetChars)
+    );
   }
 
   _participantRoster(segments) {
@@ -932,7 +1076,7 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
         const { systemPrompt: classifySystemPrompt, budget: classifyBudget } =
           await this._contextAwareBudget(config, classifyPrompt);
         const result = await this._inference.processText(
-          this._transcriptDigest(noteId, transcript, classifyBudget),
+          this._fencedDigest(noteId, transcript, classifyBudget),
           { ...config, systemPrompt: classifySystemPrompt, temperature: 0 }
         );
 
@@ -998,7 +1142,7 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
     if (meetingType?.template) systemPrompt = buildTypedNotesPrompt(meetingType);
     const userContext = this._userContext();
 
-    const text = neutraliseContextMarkers(this._flattenTranscript(noteId, transcript));
+    const text = this._flattenTranscript(noteId, transcript);
 
     // `resolveProvider` and not `config.provider`: Settings has been observed
     // persisting a model family ("gemma") into the provider field, and a local
@@ -1020,7 +1164,7 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
       // so trying the better notes first can never make the worst case worse than
       // it was before this existed.
       const remainingMs = Math.max(
-        NOTES_MIN_FALLBACK_BUDGET_MS,
+        NOTES_CHUNKED_RESERVE_MS,
         NOTES_TOTAL_BUDGET_MS - (Date.now() - startedAt)
       );
       return this._generateNotesInPasses({
@@ -1037,11 +1181,19 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
     // A cloud model has context to spare, so it takes one call — but it no longer
     // takes only the first 8000 characters, which quietly ended every note at
     // about the 25-minute mark.
-    return this._inference.processText(text, {
-      ...config,
-      systemPrompt:
-        systemPrompt + fitUserContextBlock(userContext, "general", { budgetTokens: Infinity }),
-    });
+    return this._inference.processText(
+      fenceBlock({
+        name: "TRANSCRIPT",
+        token: createFenceToken(),
+        body: text,
+        note: TRANSCRIPT_FENCE_NOTE,
+      }),
+      {
+        ...config,
+        systemPrompt:
+          systemPrompt + fitUserContextBlock(userContext, "general", { budgetTokens: Infinity }),
+      }
+    );
   }
 
   async _tryDebrief({ noteId, config, transcript, meetingTypeTemplate, userContext = "" }) {
@@ -1055,8 +1207,7 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
       return null;
     }
 
-    const recorderLabel = resolveRecorderLabel(segments);
-    if (!recorderLabel) {
+    if (!resolveRecorderLabel(segments)) {
       debugLogger.notice(
         "Pipeline: debrief skipped, nobody in the transcript is the recorder",
         { noteId, segments: segments.length },
@@ -1073,6 +1224,12 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
       );
       return null;
     }
+
+    const prepared = prepareDebriefSegments(segments, i18nMain.t("transcript.speaker.you"), [
+      userContext,
+      meetingTypeTemplate,
+    ]);
+    const { segments: debriefSegments, recorderLabel } = prepared;
 
     const { contextSize, isGpuBackend } = await this._resolveModelContext(config.model);
 
@@ -1094,7 +1251,7 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
     const budgetTokens = Math.floor((contextSize || MIN_CONTEXT) * PROMPT_SHARE);
     const sectionTokens = estimatePromptTokens(
       buildSectionPrompt(
-        renderDebriefTranscript(segments),
+        renderDebriefTranscript(debriefSegments),
         DEBRIEF_WORST_CASE_ANALYSIS,
         longestDebriefSectionInstruction(meetingTypeTemplate),
         recorderLabel
@@ -1115,11 +1272,35 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
       return null;
     }
 
+    const timing = debriefTiming(largestPromptTokens);
+    if (!timing.affordable) {
+      debugLogger.notice(
+        "Pipeline: debrief skipped, its first prefill would leave the chunked path too little time",
+        { noteId, largestPromptTokens, deadlineMs: timing.deadlineMs, contextSize },
+        "meeting"
+      );
+      return null;
+    }
+
+    const debriefTranscript = renderDebriefTranscript(debriefSegments);
+    const todoTiming = isEnglishTranscript(debriefTranscript)
+      ? todoPassTiming(planTodoPass(debriefTranscript, recorderLabel))
+      : null;
+
     let reportedSubStage = null;
     try {
       const result = await runMeetingDebrief({
-        infer: (prompt, options) => this._inference.processText(prompt, { ...config, ...options }),
-        segments,
+        infer: (prompt, options) =>
+          this._inference.processText(prompt, {
+            ...config,
+            ...options,
+            requestTimeoutMs: options?.requestTimeoutMs ?? timing.requestTimeoutMs,
+          }),
+        deadlineMs: timing.deadlineMs,
+        overallCapMs: NOTES_TOTAL_BUDGET_MS - NOTES_CHUNKED_RESERVE_MS,
+        todoBudgetMs: todoTiming?.budgetMs,
+        todoRequestTimeoutMs: todoTiming?.requestTimeoutMs,
+        prepared,
         meetingTypeTemplate,
         userContextBlock: contextBlock,
         onProgress: ({ phase }) => {
@@ -1136,11 +1317,26 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
           noteId,
           kind: result.kind,
           calls: result.calls,
+          todoPass: result.todoStats,
           skipped: result.skipped,
           failedProbes: result.failedProbes,
           unverifiedQuotes: result.unverifiedQuotes,
           invalidTimestamps: result.invalidTimestamps,
+          removedActionItems: result.removedActionItems,
+          dedupedCommitments: result.dedupedCommitments,
+          reanchoredCitations: result.reanchoredCitations,
+          droppedSentences: result.droppedSentences,
+          strippedLabels: result.strippedLabels,
+          droppedDuplicateItems: result.droppedDuplicateItems,
+          normalisedRanges: result.normalisedRanges,
+          misattributedQuotes: result.misattributedQuotes,
+          restoredRecorderLabels: result.restoredRecorderLabels,
+          unrestoredRecorderLabels: result.unrestoredRecorderLabels,
+          recorderLabel,
           contextSize,
+          largestPromptTokens,
+          requestTimeoutMs: timing.requestTimeoutMs,
+          deadlineMs: timing.deadlineMs,
         },
         "meeting"
       );
@@ -1211,20 +1407,27 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
       const parsed = JSON.parse(transcript);
       if (!Array.isArray(parsed)) return [];
       const speakerMappings = buildSpeakerMappings(this._db, noteId);
+      const offsets = segmentOffsetsSeconds(parsed, this._transcriptOriginMs(noteId));
       return parsed
-        .map((s) => ({
-          label: resolveSpeaker(s, speakerMappings),
+        .map((s, index) => ({
+          label: redactLabel(resolveSpeaker(s, speakerMappings)),
           text: String(s.text ?? ""),
-          // The debrief renderer cites [mm:ss] and merges turns on a 30s gap.
-          // Without these three fields every line is [00:00] and the whole
-          // transcript merges into one turn per speaker.
-          timestamp: Number(s.timestamp) || 0,
+          timestamp: offsets[index],
           speaker: s.speaker,
           source: s.source,
         }))
         .filter((s) => s.text.trim());
     } catch {
       return [];
+    }
+  }
+
+  _transcriptOriginMs(noteId) {
+    try {
+      const origin = this._db.getNote(noteId)?.transcript_origin_ms;
+      return Number.isFinite(origin) ? origin : null;
+    } catch {
+      return null;
     }
   }
 
@@ -1258,7 +1461,7 @@ Reply with ONLY the numeric id of the best matching meeting type. If none match 
       const speakerMappings = buildSpeakerMappings(this._db, noteId);
       return segments
         .map((s) => {
-          const speaker = resolveSpeaker(s, speakerMappings);
+          const speaker = redactLabel(resolveSpeaker(s, speakerMappings));
           return speaker ? `${speaker}: ${s.text}` : s.text;
         })
         .join("\n");
@@ -1297,4 +1500,8 @@ module.exports = {
   isSliceOfSharedRecording,
   localizedTitlePlaceholders,
   DEBRIEF_PROPAGATED_ERROR_CODES,
+  debriefTiming,
+  debriefSectionInstructionCandidates,
+  longestDebriefSectionInstruction,
+  DEBRIEF_WORST_CASE_ANALYSIS,
 };

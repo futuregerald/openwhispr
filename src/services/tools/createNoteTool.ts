@@ -1,5 +1,6 @@
 import type { ToolDefinition, ToolResult } from "./ToolRegistry";
 import { resolveFolderId } from "./utils";
+import { stripNoteContent } from "../../helpers/remoteImageStrip.js";
 
 export const createNoteTool: ToolDefinition = {
   name: "create_note",
@@ -28,7 +29,7 @@ export const createNoteTool: ToolDefinition = {
 
   async execute(args: Record<string, unknown>): Promise<ToolResult> {
     const title = args.title as string;
-    const content = args.content as string;
+    const content = stripNoteContent(args.content as string) as string;
     const folderName = args.folder as string | undefined;
 
     try {
@@ -56,7 +57,6 @@ export const createNoteTool: ToolDefinition = {
       if (!result.success || !result.note) {
         return { success: false, data: null, displayText: "Failed to create note" };
       }
-
 
       const suffix = folderCreated ? ` in new folder "${folderName}"` : "";
       return {
