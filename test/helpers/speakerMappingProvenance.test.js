@@ -166,13 +166,13 @@ test("merging profiles drops a confidence that no longer describes the name", ()
   const db = freshDatabase();
   const noteId = insertNote(db);
   const unit = (s) => Buffer.from(Float32Array.from([s, Math.sqrt(1 - s * s)]).buffer);
-  db.upsertSpeakerProfile("Jorge Mercer", null, unit(1), null);
+  db.upsertSpeakerProfile("Joaquin Mercer", null, unit(1), null);
   db.upsertSpeakerProfile("J. Mercer", null, unit(0.99), null);
   // getSpeakerProfiles omits the embedding column, and mergeSpeakerProfiles
   // needs it, so read the rows directly.
   const rowFor = (name) =>
     db.db.prepare("SELECT * FROM speaker_profiles WHERE display_name = ?").get(name);
-  const winner = rowFor("Jorge Mercer");
+  const winner = rowFor("Joaquin Mercer");
   const loser = rowFor("J. Mercer");
 
   db.setSpeakerMapping(noteId, "speaker_0", loser.id, "J. Mercer", {

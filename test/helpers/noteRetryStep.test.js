@@ -129,3 +129,29 @@ test("a real title in another language is not mistaken for a placeholder", () =>
   );
   assert.equal(step, null, "a genuine Spanish title must count as generated");
 });
+
+test("a recording waiting for a split offers no retry: the notes are held on purpose", () => {
+  const { step, reason } = resolveRetryStep(
+    meeting({ transcript: "a real transcript", enhanced_content: null }),
+    { awaitingSplit: true }
+  );
+
+  assert.equal(step, null);
+  assert.equal(reason, "awaiting-split");
+});
+
+test("waiting for a split only matters while there are no notes", () => {
+  const { step, reason } = resolveRetryStep(
+    meeting({ transcript: "words", enhanced_content: "## Notes", title: "Real Title" }),
+    { awaitingSplit: true }
+  );
+
+  assert.equal(step, null);
+  assert.equal(reason, "complete");
+});
+
+test("without the flag a note with no notes still retries from notes", () => {
+  const { step } = resolveRetryStep(meeting({ transcript: "words" }), { awaitingSplit: false });
+
+  assert.equal(step, "notes");
+});

@@ -2,6 +2,8 @@ const crypto = require("crypto");
 const debugLogger = require("./debugLogger");
 const { parseTranscriptSegments } = require("./transcriptSpeakerState.js");
 const { EPOCH_MS_FLOOR } = require("./repairNoteSegments.js");
+const { resolveSpeakerLabel } = require("./speakerLabel.js");
+const { i18nMain } = require("./i18nMain");
 
 function readSpeakerMappings(db, noteId) {
   const rows = db
@@ -15,11 +17,12 @@ function readSpeakerMappings(db, noteId) {
 }
 
 function resolveIndexedSpeakerName(segment, speakerNamesById) {
-  if (segment.speakerName && !segment.speakerIsPlaceholder) return segment.speakerName;
-  if (segment.speaker && speakerNamesById[segment.speaker]) {
-    return speakerNamesById[segment.speaker];
-  }
-  return null;
+  const { label, kind } = resolveSpeakerLabel(
+    segment,
+    speakerNamesById,
+    i18nMain.t("transcript.speaker.you")
+  );
+  return kind === "name" ? label : null;
 }
 
 function deriveTimestamps(rawTimestamp, originMs) {
@@ -39,6 +42,40 @@ function deriveTimestamps(rawTimestamp, originMs) {
     startedAtMs: originMs != null ? originMs + offsetMs : null,
     kind: originMs != null ? "absolute" : "relative",
   };
+}
+
+function segmentOffsetsSeconds(segments, originMs) {
+  const stamps = segments.map((segment) => {
+    const raw = segment && segment.timestamp;
+    return typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+  });
+  const epochStamps = stamps.filter((stamp) => stamp != null && stamp > EPOCH_MS_FLOOR);
+  const hasRelative = stamps.some((stamp) => stamp != null && stamp <= EPOCH_MS_FLOOR);
+  const anchorMs =
+    originMs != null
+      ? originMs
+      : !hasRelative && epochStamps.length
+        ? Math.min(...epochStamps)
+        : null;
+
+  const offsets = stamps.map((stamp) => {
+    if (stamp == null) return null;
+    const { offsetMs } = deriveTimestamps(stamp, anchorMs);
+    return offsetMs == null ? null : offsetMs / 1000;
+  });
+
+  const lastKnownBefore = [];
+  let last = null;
+  offsets.forEach((offset, index) => {
+    if (offset != null) last = offset;
+    lastKnownBefore[index] = last;
+  });
+  let next = null;
+  for (let index = offsets.length - 1; index >= 0; index -= 1) {
+    if (offsets[index] != null) next = offsets[index];
+    else offsets[index] = lastKnownBefore[index] ?? next ?? 0;
+  }
+  return offsets;
 }
 
 function hasMixedUnits(segments) {
@@ -269,5 +306,6 @@ module.exports = {
   startTranscriptSegmentBackfill,
   computeTranscriptHash,
   deriveTimestamps,
+  segmentOffsetsSeconds,
   resolveIndexedSpeakerName,
 };

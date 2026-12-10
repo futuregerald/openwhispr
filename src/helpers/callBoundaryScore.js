@@ -1,6 +1,6 @@
 // @ts-check
 
-/** @typedef {{ text?: string | null, speakerName?: string | null, timestamp?: number | null }} BoundarySegment */
+/** @typedef {{ text?: string | null, speakerName?: string | null, speaker?: string | null, source?: string | null, speakerIdentity?: string | null, timestamp?: number | null }} BoundarySegment */
 
 export const BOUNDARY_WINDOW_SECONDS = 120;
 export const LONG_GAP_SECONDS = 120;
@@ -88,13 +88,48 @@ const hasCue = (segments, paddedCues) =>
     )
   );
 
-const speakerSet = (segments) => {
-  const names = new Set();
-  for (const segment of segments) {
+const RECORDER_ID = "you";
+const RECORDER_SOURCE = "mic";
+
+const isRecorder = (segment) =>
+  Boolean(segment) &&
+  (String(segment.speaker || "").trim() === RECORDER_ID || segment.source === RECORDER_SOURCE);
+
+const speakerId = (segment) =>
+  segment && typeof segment.speaker === "string" ? segment.speaker.trim() : "";
+
+export const speakerIdentityResolver = (segments) => {
+  const namesById = new Map();
+  for (const segment of asSegments(segments)) {
+    const id = speakerId(segment);
     const name = normalise(segment && segment.speakerName);
-    if (name) names.add(name);
+    if (id && name && !namesById.has(id)) namesById.set(id, name);
   }
-  return names;
+  return (segment) => {
+    if (isRecorder(segment)) return null;
+    const own = normalise(segment && segment.speakerName);
+    const id = speakerId(segment);
+    if (own) return own;
+    if (id) return namesById.get(id) ?? normalise(id);
+    return null;
+  };
+};
+
+const identityOf = (segment) => {
+  if (segment && Object.prototype.hasOwnProperty.call(segment, "speakerIdentity")) {
+    return segment.speakerIdentity || null;
+  }
+  if (isRecorder(segment)) return null;
+  return normalise(segment && segment.speakerName) || normalise(speakerId(segment)) || null;
+};
+
+const speakerSet = (segments) => {
+  const identities = new Set();
+  for (const segment of segments) {
+    const identity = identityOf(segment);
+    if (identity) identities.add(identity);
+  }
+  return identities;
 };
 
 const jaccard = (left, right) => {

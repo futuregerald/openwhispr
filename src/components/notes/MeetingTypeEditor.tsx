@@ -45,25 +45,15 @@ export default function MeetingTypeEditor({
     if (!name.trim()) return;
     setSaving(true);
     try {
-      let finalTemplate = template.trim();
-      // Auto-append Action Items if missing
-      if (
-        finalTemplate &&
-        !finalTemplate.toLowerCase().includes("action item")
-      ) {
-        finalTemplate +=
-          "\n\nEnd with an Action Items section with checkboxes.";
-      }
-
       if (isEdit && editType) {
         await (window as any).electronAPI?.updateMeetingType(editType.id, {
           name: name.trim(),
-          template: finalTemplate,
+          template: template.trim(),
         });
       } else {
         await (window as any).electronAPI?.createMeetingType(
           name.trim(),
-          finalTemplate,
+          template.trim(),
         );
       }
       onSaved?.();

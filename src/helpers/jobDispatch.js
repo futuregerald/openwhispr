@@ -16,21 +16,26 @@ const JOB_KINDS = {
   // Just the notes step, for "regenerate notes" on a meeting that already has a
   // transcript it is happy with.
   REGENERATE_NOTES: "regenerate-notes",
+  REGENERATE_TITLE: "regenerate-title",
   REPAIR_NOTE_ATTRIBUTION: "repair-note-attribution",
   BACKFILL_TRANSCRIPT_ORIGIN: "backfill-transcript-origin",
 };
 
 const HANDLERS = {
   [JOB_KINDS.POST_CALL_PIPELINE]: ({ postCallPipelineManager }, payload) =>
-    postCallPipelineManager.run(
-      payload.noteId,
-      payload.fromStep ? { fromStep: payload.fromStep } : {}
-    ),
+    postCallPipelineManager.run(payload.noteId, {
+      ...(payload.fromStep ? { fromStep: payload.fromStep } : {}),
+      ...(payload.allowOverwrite === true ? { allowOverwrite: true } : {}),
+    }),
 
   [JOB_KINDS.REGENERATE_NOTES]: ({ postCallPipelineManager }, payload) =>
     postCallPipelineManager.runSingleStep(payload.noteId, "notes", {
       allowOverwrite: payload.allowOverwrite === true,
+      ...(payload.onlyIfMissing === true ? { onlyIfMissing: true } : {}),
     }),
+
+  [JOB_KINDS.REGENERATE_TITLE]: ({ postCallPipelineManager }, payload) =>
+    postCallPipelineManager.runSingleStep(payload.noteId, "title", { onlyIfTitleGenerated: true }),
 
   [JOB_KINDS.REPAIR_NOTE_ATTRIBUTION]: ({ ipcHandlers }, payload) =>
     ipcHandlers.repairNoteAttribution(payload.noteId),

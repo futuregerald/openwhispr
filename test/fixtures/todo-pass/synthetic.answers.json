@@ -1,0 +1,152 @@
+[
+  {
+    "stamp": "00:47",
+    "line": "[00:47] Speaker 1: The schedule looks fine for this week. I'll send the budget sheet over. Thanks for the update on that.",
+    "answer": "no"
+  },
+  {
+    "stamp": "02:29",
+    "line": "[02:29] Speaker 1: The room was quiet in the afternoon. I'll set up a review call. That sounds reasonable to me.",
+    "answer": "no"
+  },
+  {
+    "stamp": "03:03",
+    "line": "[03:03] Speaker 1: Yes, and the rest of it is on track. I'll draft the summary for the team. It was a long day for everyone.",
+    "answer": "no"
+  },
+  {
+    "stamp": "03:38",
+    "line": "[03:38] Speaker 1: … The schedule looks fine for this week. I'll update the shared tracker. Thanks for the update on that. …",
+    "answer": "no"
+  },
+  {
+    "stamp": "03:38",
+    "line": "[03:38] Speaker 1: … Thanks for the update on that. I'll book the meeting room. Yes, and the rest of it is on track. …",
+    "answer": "yes | Speaker 1 | put this on the agenda | -"
+  },
+  {
+    "stamp": "04:08",
+    "line": "[04:08] Speaker 1: That sounds reasonable to me. I'll write up the open questions. The schedule looks fine for this week.",
+    "answer": "no"
+  },
+  {
+    "stamp": "05:25",
+    "line": "[05:25] Sorel: It was a long day for everyone. I'll share the schedule. The room was quiet in the afternoon.",
+    "answer": "no"
+  },
+  {
+    "stamp": "06:06",
+    "line": "[06:06] Sorel: Thanks for the update on that. I'll check the numbers again. Yes, and the rest of it is on track.",
+    "answer": "no"
+  },
+  {
+    "stamp": "06:30",
+    "line": "[06:30] Sorel: That sounds reasonable to me. I'll prepare the slides. The schedule looks fine for this week.",
+    "answer": "no"
+  },
+  {
+    "stamp": "08:07",
+    "line": "[08:07] Speaker 4: It was a long day for everyone. I'll reach out to the vendor. The room was quiet in the afternoon.",
+    "answer": "no"
+  },
+  {
+    "stamp": "09:30",
+    "line": "[09:30] Speaker 4: … Thanks for the update on that. I'll file the request. Yes, and the rest of it is on track. …",
+    "answer": "no"
+  },
+  {
+    "stamp": "09:30",
+    "line": "[09:30] Speaker 4: … Yes, and the rest of it is on track. I'll collect the feedback. It was a long day for everyone. …",
+    "answer": "no"
+  },
+  {
+    "stamp": "10:23",
+    "line": "[10:23] Speaker 4: … The schedule looks fine for this week. I'll order the new cables. Thanks for the update on that. …",
+    "answer": "yes | Speaker 4 | set things up | -"
+  },
+  {
+    "stamp": "10:23",
+    "line": "[10:23] Speaker 4: … Thanks for the update on that. I'll review the checklist. Yes, and the rest of it is on track. …",
+    "answer": "no"
+  },
+  {
+    "stamp": "10:23",
+    "line": "[10:23] Speaker 4: … Yes, and the rest of it is on track. I'll post the notes in the channel. It was a long day for everyone. …",
+    "answer": "yes | Speaker 4 | send it over | after the call"
+  },
+  {
+    "stamp": "10:28",
+    "line": "[10:28] Sorel: The schedule looks fine for this week. I'll confirm the date. Thanks for the update on that.",
+    "answer": "no"
+  },
+  {
+    "stamp": "10:36",
+    "line": "[10:36] Sorel: … The room was quiet in the afternoon. I'll test the build. That sounds reasonable to me. …",
+    "answer": "no"
+  },
+  {
+    "stamp": "10:36",
+    "line": "[10:36] Sorel: … That sounds reasonable to me. I'll move the deadline note. The schedule looks fine for this week. …",
+    "answer": "no"
+  },
+  {
+    "stamp": "12:20",
+    "line": "[12:20] Speaker 1: It was a long day for everyone. I'll tidy up the folder. The room was quiet in the afternoon.",
+    "answer": "no"
+  },
+  {
+    "stamp": "13:59",
+    "line": "[13:59] Speaker 4: … Thanks for the update on that. I'll write the handover page. Yes, and the rest of it is on track. …",
+    "answer": "yes | Speaker 4 | take a look | -"
+  },
+  {
+    "stamp": "13:59",
+    "line": "[13:59] Speaker 4: … Yes, and the rest of it is on track. I'll arrange a walkthrough. It was a long day for everyone. …",
+    "answer": "no"
+  },
+  {
+    "stamp": "15:08",
+    "line": "[15:08] Speaker 4: The schedule looks fine for this week. I'll send the invite. Thanks for the update on that.",
+    "answer": "yes | Speaker 4 | work out the scope | -"
+  },
+  {
+    "stamp": "16:42",
+    "line": "[16:42] Speaker 4: … The room was quiet in the afternoon. I'll fix the typo in the guide. That sounds reasonable to me. …",
+    "answer": "no"
+  },
+  {
+    "stamp": "16:42",
+    "line": "[16:42] Speaker 4: … That sounds reasonable to me. I'll gather the receipts. The schedule looks fine for this week. …",
+    "answer": "no"
+  },
+  {
+    "stamp": "18:01",
+    "line": "[18:01] Sorel: … It was a long day for everyone. I'll ask the team for input. The room was quiet in the afternoon. …",
+    "answer": "no"
+  },
+  {
+    "stamp": "18:01",
+    "line": "[18:01] Sorel: … The room was quiet in the afternoon. I'll recheck the totals. That sounds reasonable to me. …",
+    "answer": "no"
+  },
+  {
+    "stamp": "18:53",
+    "line": "[18:53] Speaker 4: … Yes, and the rest of it is on track. I'll start the draft. It was a long day for everyone. …",
+    "answer": "no"
+  },
+  {
+    "stamp": "18:53",
+    "line": "[18:53] Speaker 4: … It was a long day for everyone. I'll plan the rollout. The room was quiet in the afternoon. …",
+    "answer": "no"
+  },
+  {
+    "stamp": "18:53",
+    "line": "[18:53] Speaker 4: … The room was quiet in the afternoon. I'll pack the samples. That sounds reasonable to me. …",
+    "answer": "no"
+  },
+  {
+    "stamp": "18:53",
+    "line": "[18:53] Speaker 4: … That sounds reasonable to me. I'll close the old ticket. The schedule looks fine for this week. …",
+    "answer": "yes | Speaker 4 | run the check | -"
+  }
+]

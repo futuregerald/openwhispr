@@ -217,12 +217,13 @@ class LlamaServerManager {
       throw insufficientMemoryError(refusal);
     }
 
-    const resolved = resolveContextSize({
+    const { tuned: resolved, untuned } = resolveServerContexts({
       gguf,
       totalMemBytes: os.totalmem(),
       availableMemBytes: available.bytes,
       modelFileBytes,
       requested: options.contextSize,
+      platform: process.platform,
     });
     this.contextSize = resolved.contextSize;
 
@@ -231,6 +232,7 @@ class LlamaServerManager {
       port: this.port,
       threads: options.threads || 4,
       contextSize: resolved.contextSize,
+      fallbackContextSize: untuned.contextSize,
       platform: process.platform,
     };
 
@@ -240,6 +242,8 @@ class LlamaServerManager {
         model: path.basename(modelPath),
         modelBytes: modelFileBytes,
         contextSize: resolved.contextSize,
+        fallbackContextSize: untuned.contextSize,
+        cacheType: serverCacheType(process.platform),
         trainedContext: resolved.trainedContext,
         requestedContext: resolved.requested,
         estimatedKvBytes: resolved.estimatedKvBytes,
@@ -288,6 +292,7 @@ class LlamaServerManager {
    * failure retries once with them dropped.
    */
   async _startWithTunedFlagsFallback(binaryPath, argOptions) {
+    this.contextSize = argOptions.contextSize;
     try {
       await this._startWithBinary(
         binaryPath,
@@ -306,9 +311,22 @@ class LlamaServerManager {
       this.port = await this.findAvailablePort();
     }
 
+    const contextSize = argOptions.fallbackContextSize ?? argOptions.contextSize;
+    this.contextSize = contextSize;
+    debugLogger.notice(
+      "llama-server retrying with an f16 cache at its own context",
+      { contextSize, tunedContextSize: argOptions.contextSize },
+      "llama"
+    );
     await this._startWithBinary(
       binaryPath,
-      buildServerArgs({ ...argOptions, port: this.port, gpu: true, tunedCache: false }),
+      buildServerArgs({
+        ...argOptions,
+        contextSize,
+        port: this.port,
+        gpu: true,
+        tunedCache: false,
+      }),
       this._buildEnv(binaryPath),
       STARTUP_TIMEOUT_MS
     );
@@ -846,11 +864,30 @@ function buildServerArgs({
 
   if (gpu) args.push("--n-gpu-layers", "99");
 
+  if (platform === "darwin") args.push("--cache-ram", String(HOST_PROMPT_CACHE_MIB));
+
   if (platform === "darwin" && tunedCache) {
     args.push("-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0");
   }
 
   return args;
+}
+
+const HOST_PROMPT_CACHE_MIB = 2048;
+
+const serverCacheType = (platform) => (platform === "darwin" ? "q8_0" : "f16");
+
+function resolveServerContexts({ platform, ...inputs }) {
+  const untuned = resolveContextSize({ ...inputs, cacheType: "f16", flashAttention: false });
+  const tuned =
+    platform === "darwin"
+      ? resolveContextSize({
+          ...inputs,
+          cacheType: serverCacheType(platform),
+          flashAttention: true,
+        })
+      : untuned;
+  return { tuned, untuned };
 }
 
 /**
@@ -868,6 +905,7 @@ function parseServerContextSize(body) {
 
 module.exports = LlamaServerManager;
 module.exports.buildServerArgs = buildServerArgs;
+module.exports.resolveServerContexts = resolveServerContexts;
 module.exports.parseServerContextSize = parseServerContextSize;
 module.exports.DEFAULT_REQUEST_TIMEOUT_MS = DEFAULT_REQUEST_TIMEOUT_MS;
 module.exports.BATCH_REQUEST_TIMEOUT_MS = BATCH_REQUEST_TIMEOUT_MS;

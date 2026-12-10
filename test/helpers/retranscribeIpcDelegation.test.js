@@ -27,12 +27,14 @@ test("the handler cannot write a bare transcription result as the transcript", (
   assert.doesNotMatch(HANDLER_SOURCE, /finalTranscript/);
   assert.doesNotMatch(HANDLER_SOURCE, /transcribeLocalWhisper/);
 
-  const transcriptWrites = HANDLER_SOURCE.match(/transcript:\s*([A-Za-z_.]+)/g) || [];
+  const transcriptWrites =
+    HANDLER_SOURCE.match(/writeRetranscribedTranscript\(\s*noteId,\s*([A-Za-z_.]+)/g) || [];
   assert.deepEqual(
-    transcriptWrites,
-    ["transcript: result.transcript"],
-    "the only transcript written must be the module's structured output"
+    transcriptWrites.map((write) => write.replace(/\s+/g, " ")),
+    ["writeRetranscribedTranscript(noteId, result.transcript"],
+    "the only transcript written must be the module's structured output, through the writer that re-anchors the speaker names"
   );
+  assert.doesNotMatch(HANDLER_SOURCE, /updateNote\([^)]*transcript/);
 });
 
 test("the handler reports a preserved outcome instead of silently succeeding", () => {

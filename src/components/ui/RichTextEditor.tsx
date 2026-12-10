@@ -5,7 +5,9 @@ import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Markdown } from "tiptap-markdown";
+import { TimestampDecorations } from "../../utils/timestampDecorationPlugin.js";
 import { cn } from "../lib/utils";
+import { nextEditorEmission } from "../../helpers/editorEmission";
 
 interface RichTextEditorProps {
   value: string;
@@ -14,6 +16,7 @@ interface RichTextEditorProps {
   className?: string;
   disabled?: boolean;
   editorRef?: MutableRefObject<Editor | null>;
+  decorateTimestamps?: boolean;
 }
 
 export function RichTextEditor({
@@ -23,9 +26,12 @@ export function RichTextEditor({
   className,
   disabled,
   editorRef,
+  decorateTimestamps,
 }: RichTextEditorProps) {
   const internalValueRef = useRef(value);
   const suppressUpdateRef = useRef(false);
+  const loadedRef = useRef(value);
+  const baselineRef = useRef<string | null>(null);
 
   const editor = useEditor({
     extensions: [
@@ -45,6 +51,7 @@ export function RichTextEditor({
         transformPastedText: true,
         transformCopiedText: true,
       }),
+      ...(decorateTimestamps ? [TimestampDecorations] : []),
     ],
     content: value,
     editable: !disabled,
@@ -52,8 +59,14 @@ export function RichTextEditor({
       if (suppressUpdateRef.current) return;
 
       const md = (ed.storage as any).markdown.getMarkdown() as string;
-      internalValueRef.current = md;
-      onChange?.(md);
+      const decision = nextEditorEmission({
+        markdown: md,
+        baseline: baselineRef.current ?? md,
+        loaded: loadedRef.current,
+        lastEmitted: internalValueRef.current,
+      });
+      internalValueRef.current = decision.value;
+      if (decision.emit) onChange?.(decision.value);
     },
     editorProps: {
       attributes: {
@@ -61,6 +74,10 @@ export function RichTextEditor({
       },
     },
   });
+
+  if (editor && baselineRef.current === null) {
+    baselineRef.current = (editor.storage as any).markdown.getMarkdown() as string;
+  }
 
   useEffect(() => {
     if (editorRef) editorRef.current = editor;
@@ -75,24 +92,29 @@ export function RichTextEditor({
     if (value === internalValueRef.current) return;
 
     internalValueRef.current = value;
+    loadedRef.current = value;
     suppressUpdateRef.current = true;
 
-    const { from, to } = editor.state.selection;
-    editor.commands.setContent(value);
+    try {
+      const { from, to } = editor.state.selection;
+      editor.chain().setMeta("addToHistory", false).setContent(value).run();
 
-    // Restore cursor position within bounds
-    const docSize = editor.state.doc.content.size;
-    const safeFrom = Math.min(from, docSize);
-    const safeTo = Math.min(to, docSize);
-    editor.commands.setTextSelection({ from: safeFrom, to: safeTo });
+      // Restore cursor position within bounds
+      const docSize = editor.state.doc.content.size;
+      const safeFrom = Math.min(from, docSize);
+      const safeTo = Math.min(to, docSize);
+      editor.commands.setTextSelection({ from: safeFrom, to: safeTo });
 
-    suppressUpdateRef.current = false;
+      baselineRef.current = (editor.storage as any).markdown.getMarkdown() as string;
+    } finally {
+      suppressUpdateRef.current = false;
+    }
   }, [value, editor]);
 
   // Sync editable state
   useEffect(() => {
     if (editor && !editor.isDestroyed) {
-      editor.setEditable(!disabled);
+      editor.setEditable(!disabled, false);
     }
   }, [disabled, editor]);
 

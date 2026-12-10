@@ -86,11 +86,11 @@ test("calendar events parse an offset-bearing start time and link their note", (
     summary: "Platform sync",
     start_time: "2026-09-15T14:00:00+02:00",
     end_time: "2026-09-15T15:00:00+02:00",
-    organizer_email: "jorge@example.com",
+    organizer_email: "joaquin@example.com",
     hangout_link: "https://meet.example.com/abc",
     attendees: JSON.stringify([
-      { email: "jorge@example.com", displayName: "Jorge Mercer", responseStatus: "accepted" },
-      { email: "molly@example.com", displayName: "Alex Morgan", responseStatus: "tentative" },
+      { email: "joaquin@example.com", displayName: "Joaquin Mercer", responseStatus: "accepted" },
+      { email: "mirela@example.com", displayName: "Alex Morgan", responseStatus: "tentative" },
     ]),
   });
   const { note } = dbm.saveNote("Platform sync", "", "meeting");
@@ -101,7 +101,7 @@ test("calendar events parse an offset-bearing start time and link their note", (
   assert.equal(event.id, "evt-1");
   assert.equal(event.linked_note_id, note.id);
   assert.equal(event.attendees_count, 2);
-  assert.equal(event.attendees[0].display_name, "Jorge Mercer");
+  assert.equal(event.attendees[0].display_name, "Joaquin Mercer");
   assert.equal(event.attendees[1].response_status, "tentative");
   assert.equal(event.is_all_day, false);
   assert.equal(event.hangout_link, "https://meet.example.com/abc");
@@ -240,7 +240,7 @@ test("stats by speaker honour the same date range as the buckets", () => {
   const inRange = dbm.saveNote("In range", "", "meeting").note;
   dbm.updateNote(inRange.id, {
     transcript: JSON.stringify([
-      { text: "inside the window", timestamp: 0, speaker: "speaker_0", speakerName: "Jorge" },
+      { text: "inside the window", timestamp: 0, speaker: "speaker_0", speakerName: "Joaquin" },
     ]),
   });
   dbm.db.prepare("UPDATE notes SET created_at = ? WHERE id = ?").run("2026-09-15 10:00:00", inRange.id);
@@ -248,8 +248,8 @@ test("stats by speaker honour the same date range as the buckets", () => {
   const outOfRange = dbm.saveNote("Out of range", "", "meeting").note;
   dbm.updateNote(outOfRange.id, {
     transcript: JSON.stringify([
-      { text: "far outside", timestamp: 0, speaker: "speaker_0", speakerName: "Jorge" },
-      { text: "also outside", timestamp: 3, speaker: "speaker_0", speakerName: "Jorge" },
+      { text: "far outside", timestamp: 0, speaker: "speaker_0", speakerName: "Joaquin" },
+      { text: "also outside", timestamp: 3, speaker: "speaker_0", speakerName: "Joaquin" },
     ]),
   });
   dbm.db
@@ -265,10 +265,10 @@ test("stats by speaker honour the same date range as the buckets", () => {
     until: "2026-10-01T00:00:00Z",
     bySpeaker: true,
   });
-  const jorge = stats.by_speaker.find((row) => row.speaker === "Jorge");
+  const joaquin = stats.by_speaker.find((row) => row.speaker === "Joaquin");
 
   assert.equal(
-    jorge.segments,
+    joaquin.segments,
     1,
     "an unfiltered speaker query returns all-time totals labelled with the requested range"
   );
@@ -279,19 +279,19 @@ test("word counts do not credit blank or padded segment text", () => {
   const { note } = dbm.saveNote("Spacing", "", "meeting");
   dbm.updateNote(note.id, {
     transcript: JSON.stringify([
-      { text: "   ", timestamp: 0, speaker: "speaker_0", speakerName: "Jorge" },
-      { text: " three plain words ", timestamp: 3, speaker: "speaker_0", speakerName: "Jorge" },
+      { text: "   ", timestamp: 0, speaker: "speaker_0", speakerName: "Joaquin" },
+      { text: " three plain words ", timestamp: 3, speaker: "speaker_0", speakerName: "Joaquin" },
     ]),
   });
   reshredNote(dbm.db, note.id);
 
   const stats = dbm.getStats({ groupBy: "month", bySpeaker: true });
-  const jorge = stats.by_speaker.find((row) => row.speaker === "Jorge");
+  const joaquin = stats.by_speaker.find((row) => row.speaker === "Joaquin");
 
   // The count is separator-based, so a run of several spaces still over-counts; the
   // tool description says the figure is approximate. What it must not do is award a
   // word to a blank segment or to surrounding padding.
-  assert.equal(jorge.words, 3, "blank text is zero words and surrounding padding is not a word");
+  assert.equal(joaquin.words, 3, "blank text is zero words and surrounding padding is not a word");
 });
 
 test("a malformed attendees payload degrades to an empty list rather than throwing", () => {
@@ -336,18 +336,18 @@ test("stats by speaker count segments and words without quoting them", () => {
   const { note } = dbm.saveNote("Spoken", "", "meeting");
   dbm.updateNote(note.id, {
     transcript: JSON.stringify([
-      { text: "three words here", timestamp: 0, speaker: "speaker_0", speakerName: "Jorge" },
-      { text: "two more", timestamp: 3, speaker: "speaker_0", speakerName: "Jorge" },
-      { text: "one", timestamp: 6, speaker: "speaker_1", speakerName: "Molly" },
+      { text: "three words here", timestamp: 0, speaker: "speaker_0", speakerName: "Joaquin" },
+      { text: "two more", timestamp: 3, speaker: "speaker_0", speakerName: "Joaquin" },
+      { text: "one", timestamp: 6, speaker: "speaker_1", speakerName: "Mirela" },
     ]),
   });
   reshredNote(dbm.db, note.id);
 
   const stats = dbm.getStats({ groupBy: "week", bySpeaker: true });
-  const jorge = stats.by_speaker.find((row) => row.speaker === "Jorge");
+  const joaquin = stats.by_speaker.find((row) => row.speaker === "Joaquin");
 
-  assert.equal(jorge.segments, 2);
-  assert.equal(jorge.words, 5);
+  assert.equal(joaquin.segments, 2);
+  assert.equal(joaquin.words, 5);
   assert.ok(!JSON.stringify(stats.by_speaker).includes("three words here"));
 });
 

@@ -205,19 +205,19 @@ test("since and until bind correctly and split the buckets", () => {
   // by_speaker runs a second query with its own placeholder set, so assert on ITS rows:
   // reading buckets.length here would only catch a wrong placeholder count, not a wrong order.
   dbm.db
-    .prepare("UPDATE transcript_segments SET speaker_name = 'Molly' WHERE note_id = ?")
+    .prepare("UPDATE transcript_segments SET speaker_name = 'Mirela' WHERE note_id = ?")
     .run(older.id);
   dbm.db
-    .prepare("UPDATE transcript_segments SET speaker_name = 'Mike' WHERE note_id = ?")
+    .prepare("UPDATE transcript_segments SET speaker_name = 'Milo' WHERE note_id = ?")
     .run(newer.id);
 
   const allSpeakers = dbm.getStats({ groupBy: "month", bySpeaker: true });
-  assert.deepEqual(allSpeakers.by_speaker.map((r) => r.speaker).sort(), ["Mike", "Molly"]);
+  assert.deepEqual(allSpeakers.by_speaker.map((r) => r.speaker).sort(), ["Milo", "Mirela"]);
 
   const laterSpeakers = dbm.getStats({ groupBy: "month", since: "2026-02-01", bySpeaker: true });
   assert.deepEqual(
     laterSpeakers.by_speaker.map((r) => r.speaker),
-    ["Mike"],
+    ["Milo"],
     "the speaker query must honour the same range, bound to its own parameters"
   );
 });

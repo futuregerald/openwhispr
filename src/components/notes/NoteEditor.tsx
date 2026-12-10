@@ -16,6 +16,7 @@ import {
   Share2,
   RotateCcw,
   RefreshCw,
+  Scissors,
 } from "lucide-react";
 import { useToast } from "../ui/useToast";
 import {
@@ -38,6 +39,12 @@ import type { NoteItem, FolderItem } from "../../types/electron";
 import type { ActionProcessingState } from "../../hooks/useActionProcessing";
 import ActionProcessingOverlay from "./ActionProcessingOverlay";
 import NoteBottomBar from "./NoteBottomBar";
+import RecorderDeck from "./RecorderDeck";
+import { overlayStillMatches } from "../../helpers/transcriptOverlay";
+import { lineSplitState, splitFailureKey } from "../../helpers/lineSplit";
+import { splitEntryState } from "../../helpers/callSplitBannerState";
+import SplitAtLineDialog from "./SplitAtLineDialog";
+import SplitReviewSheet, { type SplitNoteCallsResult } from "./SplitReviewSheet";
 import EmbeddedChat, { type EmbeddedChatMode } from "./EmbeddedChat";
 import { useEmbeddedChat } from "../../hooks/useEmbeddedChat";
 import { normalizeDbDate } from "../../utils/dateFormatting";
@@ -83,15 +90,15 @@ function formatShortDate(dateStr: string): string {
 export interface Enhancement {
   content: string;
   isStale: boolean;
-  onChange: (content: string) => void;
+  onChange: (noteId: number, content: string) => void;
 }
 
 type MeetingViewMode = "raw" | "transcript" | "enhanced";
 
 interface NoteEditorProps {
   note: NoteItem;
-  onTitleChange: (title: string) => void;
-  onContentChange: (content: string) => void;
+  onTitleChange: (noteId: number, title: string) => void;
+  onContentChange: (noteId: number, content: string) => void;
   isSaving: boolean;
   isRecording: boolean;
   isProcessing: boolean;
@@ -122,6 +129,8 @@ interface NoteEditorProps {
   folders?: FolderItem[];
   onMoveToFolder?: (noteId: number, folderId: number) => void;
   onCreateFolderAndMove?: (noteId: number, folderName: string) => void;
+  splitRequest?: { noteId: number; nonce: number } | null;
+  onSplitRequestHandled?: () => void;
 }
 
 export default function NoteEditor({
@@ -158,6 +167,8 @@ export default function NoteEditor({
   folders,
   onMoveToFolder,
   onCreateFolderAndMove,
+  splitRequest,
+  onSplitRequestHandled,
 }: NoteEditorProps) {
   const { t } = useTranslation();
   const { toast } = useToast();
@@ -176,6 +187,7 @@ export default function NoteEditor({
     [markViewChosen]
   );
   const [chatMode, setChatMode] = useState<EmbeddedChatMode>("hidden");
+  const [holdsSeveralCalls, setHoldsSeveralCalls] = useState(false);
   const [folderSearch, setFolderSearch] = useState("");
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
@@ -191,6 +203,10 @@ export default function NoteEditor({
   const [pendingReprocess, setPendingReprocess] = useState(false);
   const notePipeline = usePostCallPipelineStore((s) => selectPipelineForNote(s, note.id));
   const isReprocessing = notePipeline?.currentStatus === "running";
+  const isPipelineBusy =
+    notePipeline != null &&
+    notePipeline.currentStep !== "pipeline" &&
+    notePipeline.currentStatus !== "error";
 
   // Re-transcription declines rather than replacing a transcript it cannot fully
   // reproduce. The reason is persisted on the note, so the notice survives a pipeline
@@ -213,7 +229,9 @@ export default function NoteEditor({
       await window.electronAPI?.downloadWhisperModel?.("large");
       return;
     }
-    const result = await window.electronAPI?.retryPipelineStep?.(note.id, "retranscribe");
+    const result = await window.electronAPI?.retryPipelineStep?.(note.id, "retranscribe", {
+      allowOverwrite: true,
+    });
     if (result && result.success === false) {
       toast({
         title: t("notes.reprocess.failed", { error: result.error }),
@@ -288,14 +306,76 @@ export default function NoteEditor({
     [folders, folderSearch]
   );
 
+  const overlaySegments = useMemo(
+    () =>
+      diarizedSegments && overlayStillMatches(note.transcript, diarizedSegments)
+        ? diarizedSegments
+        : null,
+    [diarizedSegments, note.transcript]
+  );
+
+  useEffect(() => {
+    if (diarizedSegments && !overlayStillMatches(note.transcript, diarizedSegments)) {
+      setDiarizedSegments(null);
+    }
+  }, [diarizedSegments, note.transcript]);
+
   const displaySegments = useMemo<TranscriptSegment[]>(() => {
     if (isRecording) return meetingSegments ?? [];
-    if (diarizedSegments && diarizedSegments.length > 0) return diarizedSegments;
+    if (overlaySegments && overlaySegments.length > 0) return overlaySegments;
     if (meetingSegments && meetingSegments.length > 0) return meetingSegments;
     return parseTranscriptSegments(note.transcript || "");
-  }, [diarizedSegments, isRecording, meetingSegments, note.transcript]);
+  }, [overlaySegments, isRecording, meetingSegments, note.transcript]);
 
   const hasChatSegments = displaySegments.length > 0;
+
+  const lineSplit = useMemo(
+    () => lineSplitState(note, displaySegments, { isRecording, pipelineRunning: isPipelineBusy }),
+    [note, displaySegments, isRecording, isPipelineBusy]
+  );
+  const [splitLineIndex, setSplitLineIndex] = useState<number | null>(null);
+  const [splitReviewOpen, setSplitReviewOpen] = useState(false);
+  const splitEntry = useMemo(
+    () => splitEntryState({ note, isRecording, pipeline: notePipeline }),
+    [note, isRecording, notePipeline]
+  );
+  const splitEntryReason =
+    splitEntry.kind !== "disabled"
+      ? null
+      : splitEntry.reason === "transcript-not-ready"
+        ? t("notes.callSplit.waitForTranscript")
+        : t("notes.splitAtLine.unsafe");
+  const openSplitReview = useCallback(() => {
+    if (splitEntry.kind === "enabled") {
+      setSplitReviewOpen(true);
+      return;
+    }
+    if (splitEntryReason) toast({ title: splitEntryReason });
+  }, [splitEntry.kind, splitEntryReason, toast]);
+  const handledSplitRequestRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!splitRequest || splitRequest.noteId !== note.id) return;
+    if (handledSplitRequestRef.current === splitRequest.nonce) return;
+    handledSplitRequestRef.current = splitRequest.nonce;
+    openSplitReview();
+    onSplitRequestHandled?.();
+  }, [splitRequest, note.id, openSplitReview, onSplitRequestHandled]);
+  const handleSplitFinished = useCallback(
+    (result: SplitNoteCallsResult | undefined, error?: unknown) => {
+      if (result?.success) {
+        toast({
+          title: t("notes.callSplit.done", { count: (result.childNoteIds?.length ?? 0) + 1 }),
+        });
+        return;
+      }
+      toast({
+        title: t(error ? "notes.callSplit.failedUnknown" : splitFailureKey(result?.reason)),
+        description: error instanceof Error ? error.message : undefined,
+        variant: "destructive",
+      });
+    },
+    [t, toast]
+  );
 
   const knownSpeakers = useMemo(() => {
     const seen = new Set<string>();
@@ -505,6 +585,13 @@ export default function NoteEditor({
 
   const persistDisplaySegments = useCallback(
     async (nextSegments: TranscriptSegment[], updateOverlay = true) => {
+      if (!overlayStillMatches(note.transcript, nextSegments)) {
+        logger.notice("Transcript write refused: the stored transcript changed under the editor", {
+          noteId: note.id,
+          segmentCount: nextSegments.length,
+        });
+        return;
+      }
       if (updateOverlay) {
         setDiarizedSegments(nextSegments);
       }
@@ -512,7 +599,7 @@ export default function NoteEditor({
         transcript: serializeTranscriptSegments(nextSegments),
       });
     },
-    [note.id]
+    [note.id, note.transcript]
   );
 
   // Kept on the same side as rename: splitting them lets one overwrite the other, because
@@ -535,17 +622,9 @@ export default function NoteEditor({
         for (const id of targetIds) delete next[id];
         return next;
       });
-      await persistDisplaySegments(nextSegments, !!diarizedSegments || !isRecording);
-      await window.electronAPI?.scheduleNotesRegeneration?.(note.id);
+      await persistDisplaySegments(nextSegments, !!overlaySegments || !isRecording);
     },
-    [
-      diarizedSegments,
-      displaySegments,
-      isRecording,
-      note.id,
-      persistDisplaySegments,
-      speakerMappings,
-    ]
+    [overlaySegments, displaySegments, isRecording, persistDisplaySegments, speakerMappings]
   );
 
   const handleMapSpeaker = useCallback(
@@ -581,12 +660,12 @@ export default function NoteEditor({
             })
           : s
       );
-      await persistDisplaySegments(currentSegments, !!diarizedSegments || !isRecording);
+      await persistDisplaySegments(currentSegments, !!overlaySegments || !isRecording);
 
       refreshSpeakerProfiles();
     },
     [
-      diarizedSegments,
+      overlaySegments,
       displaySegments,
       isRecording,
       note.id,
@@ -623,9 +702,9 @@ export default function NoteEditor({
             })
           : s
       );
-      await persistDisplaySegments(currentSegments, !!diarizedSegments || !isRecording);
+      await persistDisplaySegments(currentSegments, !!overlaySegments || !isRecording);
     },
-    [displaySegments, diarizedSegments, isRecording, persistDisplaySegments]
+    [displaySegments, overlaySegments, isRecording, persistDisplaySegments]
   );
 
   const [selectedSegmentIds, setSelectedSegmentIds] = useState<Set<string>>(new Set());
@@ -679,10 +758,10 @@ export default function NoteEditor({
   const handleTitleInput = useCallback(() => {
     if (titleRef.current) {
       const text = titleRef.current.textContent || "";
-      onTitleChange(text);
+      onTitleChange(note.id, text);
     }
     markViewChosen();
-  }, [onTitleChange, markViewChosen]);
+  }, [onTitleChange, markViewChosen, note.id]);
 
   const handleTitleKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key === "Enter") {
@@ -729,16 +808,16 @@ export default function NoteEditor({
 
   const handleContentChange = useCallback(
     (newValue: string) => {
-      onContentChange(newValue);
+      onContentChange(note.id, newValue);
     },
-    [onContentChange]
+    [onContentChange, note.id]
   );
 
   const handleEnhancedChange = useCallback(
     (value: string) => {
-      enhancement?.onChange(value);
+      enhancement?.onChange(note.id, value);
     },
-    [enhancement]
+    [enhancement, note.id]
   );
 
   const handleAskSubmit = useCallback(
@@ -763,7 +842,12 @@ export default function NoteEditor({
   return (
     <div className="flex h-full min-h-0">
       <div className="flex-1 min-w-0 flex flex-col">
-        <CallSplitBanner note={note} />
+        <CallSplitBanner
+          note={note}
+          splitEntry={splitEntry}
+          onVisibleChange={setHoldsSeveralCalls}
+          onOpenSplitReview={openSplitReview}
+        />
         {preservedTranscriptKey && (
           <div className="mx-5 mt-3 rounded-md border border-amber-500/30 bg-amber-500/8 px-3 py-2 text-[11px] leading-relaxed text-foreground/70">
             <span className="font-medium text-foreground/80">{t("pipeline.preserved.title")}</span>{" "}
@@ -998,6 +1082,23 @@ export default function NoteEditor({
                     : t("notes.regenerateNotes.label")}
                 </button>
               )}
+              {splitEntry.kind !== "hidden" && (
+                <span
+                  className="shrink-0"
+                  title={splitEntryReason ?? t("notes.splitReview.openTitle")}
+                >
+                  <button
+                    data-action="open-split-review"
+                    className="shrink-0 h-6 flex items-center gap-1 px-1.5 rounded-md bg-foreground/4 dark:bg-white/5 text-foreground/50 dark:text-foreground/40 hover:text-foreground/70 hover:bg-foreground/8 dark:hover:text-foreground/60 dark:hover:bg-white/8 transition-colors duration-150 text-[11px] disabled:opacity-40 disabled:pointer-events-none"
+                    onClick={openSplitReview}
+                    disabled={splitEntry.kind === "disabled"}
+                    aria-label={splitEntryReason ?? t("notes.splitReview.openTitle")}
+                  >
+                    <Scissors size={11} />
+                    {t("notes.splitReview.open")}
+                  </button>
+                </span>
+              )}
               {note.note_type === "meeting" &&
                 !isRecording &&
                 (note.system_audio_path || note.mic_audio_path) && (
@@ -1095,6 +1196,12 @@ export default function NoteEditor({
           </div>
         </div>
 
+        {viewMode === "transcript" && lineSplit.kind === "unsafe" && (
+          <p className="px-5 pt-2 text-[11px] text-muted-foreground/70">
+            {t("notes.splitAtLine.unsafe")}
+          </p>
+        )}
+
         <div className="flex-1 relative min-h-0">
           <div
             className="h-full overflow-y-auto"
@@ -1125,17 +1232,25 @@ export default function NoteEditor({
                 onAttachSpeakerEmail={handleAttachSpeakerEmail}
                 selectedSegmentIds={!isRecording ? selectedSegmentIds : undefined}
                 onToggleSelect={!isRecording ? handleToggleSelect : undefined}
+                onSplitAtLine={lineSplit.kind === "available" ? setSplitLineIndex : undefined}
+                splitEarliestIndex={
+                  lineSplit.kind === "available" ? lineSplit.earliestIndex : undefined
+                }
+                splitHintVisible={holdsSeveralCalls}
               />
             ) : viewMode === "transcript" && hasMeetingTranscript ? (
-              <RichTextEditor value={effectiveTranscript} disabled />
+              <RichTextEditor key="transcript" value={effectiveTranscript} disabled />
             ) : viewMode === "enhanced" && enhancement ? (
               <RichTextEditor
+                key="enhanced"
+                decorateTimestamps
                 value={enhancement.content}
                 onChange={handleEnhancedChange}
                 editorRef={editorRef}
               />
             ) : (
               <RichTextEditor
+                key="content"
                 value={note.content}
                 onChange={handleContentChange}
                 editorRef={editorRef}
@@ -1177,6 +1292,7 @@ export default function NoteEditor({
             onInputFocus={handleChatInputFocus}
             actionPicker={isRecording ? undefined : actionPicker}
             hideInput={chatMode !== "hidden"}
+            deck={isRecording ? <RecorderDeck onStop={onStopRecording} /> : undefined}
           />
           {chatMode === "floating" && (
             <EmbeddedChat
@@ -1206,6 +1322,38 @@ export default function NoteEditor({
           activeConversationId={embeddedChat.activeConversationId}
           onSwitchConversation={embeddedChat.switchConversation}
           onNewChat={embeddedChat.startNewChat}
+        />
+      )}
+      {splitLineIndex != null && lineSplit.kind === "available" && (
+        <SplitAtLineDialog
+          key={splitLineIndex}
+          open
+          onOpenChange={(next) => {
+            if (!next) setSplitLineIndex(null);
+          }}
+          noteId={note.id}
+          noteTitle={note.title}
+          segments={displaySegments}
+          clockMs={note.transcript_origin_ms ?? null}
+          initialLineIndex={splitLineIndex}
+        />
+      )}
+      {splitReviewOpen && (
+        <SplitReviewSheet
+          open
+          onOpenChange={(next) => {
+            if (!next) setSplitReviewOpen(false);
+          }}
+          note={note}
+          displaySegments={displaySegments}
+          splitBlockedReason={
+            isPipelineBusy
+              ? "transcript-not-ready"
+              : splitEntry.kind === "disabled"
+                ? splitEntry.reason
+                : null
+          }
+          onSplitFinished={handleSplitFinished}
         />
       )}
       <MeetingTypeEditor

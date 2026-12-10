@@ -59,43 +59,43 @@ function spokenNote(dbm, segments, title = "Meeting") {
 
 test("an email query matches exactly and nothing else runs", () => {
   const dbm = createDb();
-  addContact(dbm, "jorge@example.com", "Jorge Mercer");
-  addContact(dbm, "molly@example.com", "Alex Morgan");
+  addContact(dbm, "joaquin@example.com", "Joaquin Mercer");
+  addContact(dbm, "mirela@example.com", "Alex Morgan");
 
-  const result = peopleResolver.resolve(dbm.db, "JORGE@Example.com");
+  const result = peopleResolver.resolve(dbm.db, "JOAQUIN@Example.com");
 
-  assert.equal(result.person.display_name, "Jorge Mercer");
+  assert.equal(result.person.display_name, "Joaquin Mercer");
   assert.equal(result.ambiguous, false);
-  assert.ok(result.person.emails.includes("jorge@example.com"));
+  assert.ok(result.person.emails.includes("joaquin@example.com"));
 });
 
 test("a full name matches at the highest tier and is unambiguous", () => {
   const dbm = createDb();
-  addContact(dbm, "jorge@example.com", "Jorge Mercer");
-  addContact(dbm, "molly@example.com", "Alex Morgan");
+  addContact(dbm, "joaquin@example.com", "Joaquin Mercer");
+  addContact(dbm, "mirela@example.com", "Alex Morgan");
 
-  const result = peopleResolver.resolve(dbm.db, "jorge mercer");
+  const result = peopleResolver.resolve(dbm.db, "joaquin mercer");
 
-  assert.equal(result.person.display_name, "Jorge Mercer");
+  assert.equal(result.person.display_name, "Joaquin Mercer");
   assert.equal(result.ambiguous, false);
   assert.equal(result.person.match_reason, "full name");
 });
 
 test("a prefix query resolves in token order", () => {
   const dbm = createDb();
-  addContact(dbm, "jorge@example.com", "Jorge Mercer");
+  addContact(dbm, "joaquin@example.com", "Joaquin Mercer");
 
-  const result = peopleResolver.resolve(dbm.db, "jorge m");
+  const result = peopleResolver.resolve(dbm.db, "joaquin m");
 
-  assert.equal(result.person.display_name, "Jorge Mercer");
+  assert.equal(result.person.display_name, "Joaquin Mercer");
 });
 
 test("a bare first name shared by several people is flagged ambiguous", () => {
   const dbm = createDb();
-  addContact(dbm, "jorge.mercer@example.com", "Jorge Mercer");
-  addContact(dbm, "jorge.ortiz@example.com", "Jorge Ortiz");
+  addContact(dbm, "joaquin.mercer@example.com", "Joaquin Mercer");
+  addContact(dbm, "joaquin.ortiz@example.com", "Joaquin Ortiz");
 
-  const result = peopleResolver.resolve(dbm.db, "jorge");
+  const result = peopleResolver.resolve(dbm.db, "joaquin");
 
   assert.equal(result.ambiguous, true);
   assert.ok(result.candidates.length >= 2);
@@ -104,10 +104,10 @@ test("a bare first name shared by several people is flagged ambiguous", () => {
 
 test("two people sharing a name but not an email stay separate identities", () => {
   const dbm = createDb();
-  addContact(dbm, "jorge.a@example.com", "Jorge Mercer");
-  addContact(dbm, "jorge.b@example.com", "Jorge Mercer");
+  addContact(dbm, "joaquin.a@example.com", "Joaquin Mercer");
+  addContact(dbm, "joaquin.b@example.com", "Joaquin Mercer");
 
-  const result = peopleResolver.resolve(dbm.db, "jorge mercer");
+  const result = peopleResolver.resolve(dbm.db, "joaquin mercer");
 
   assert.equal(result.candidates.length, 2, "names alone must never merge two identities");
   assert.equal(result.ambiguous, true);
@@ -115,15 +115,15 @@ test("two people sharing a name but not an email stay separate identities", () =
 
 test("a mapping, its profile and a matching contact merge into one identity", () => {
   const dbm = createDb();
-  addContact(dbm, "jorge@example.com", "Jorge Mercer");
-  const profileId = addProfile(dbm, "Jorge", "jorge@example.com");
+  addContact(dbm, "joaquin@example.com", "Joaquin Mercer");
+  const profileId = addProfile(dbm, "Joaquin", "joaquin@example.com");
   const noteId = spokenNote(dbm, [
     { text: "I think we should ship it", timestamp: 0, speaker: "speaker_1" },
   ]);
-  dbm.setSpeakerMapping(noteId, "speaker_1", profileId, "Jorge Mercer", { origin: "manual" });
+  dbm.setSpeakerMapping(noteId, "speaker_1", profileId, "Joaquin Mercer", { origin: "manual" });
   reshredNote(dbm.db, noteId);
 
-  const result = peopleResolver.resolve(dbm.db, "jorge mercer");
+  const result = peopleResolver.resolve(dbm.db, "joaquin mercer");
 
   assert.equal(
     result.candidates.length,
@@ -148,14 +148,14 @@ test("segments with no resolved speaker produce no person at all", () => {
   spokenNote(dbm, [
     { text: "unattributed one", timestamp: 0, speaker: "speaker_4", speakerIsPlaceholder: true },
     { text: "unattributed two", timestamp: 3, speaker: "speaker_5", speakerIsPlaceholder: true },
-    { text: "attributed", timestamp: 6, speaker: "speaker_0", speakerName: "Jorge Mercer" },
+    { text: "attributed", timestamp: 6, speaker: "speaker_0", speakerName: "Joaquin Mercer" },
   ]);
 
   const people = peopleResolver.list(dbm.db, { limit: 50 });
 
   assert.deepEqual(
     people.map((person) => [person.display_name, person.spoken_segments]),
-    [["Jorge Mercer", 1]],
+    [["Joaquin Mercer", 1]],
     "an unnamed cluster must not become a nameless person carrying two segments"
   );
   for (const person of people) {
@@ -187,7 +187,7 @@ test("evidence weight puts the person who actually speaks ahead of a bare contac
 
 test("activity returns spoken quotes, mentions and attendance for a resolved person", () => {
   const dbm = createDb();
-  addContact(dbm, "jorge@example.com", "Jorge Mercer");
+  addContact(dbm, "joaquin@example.com", "Joaquin Mercer");
   const spokeIn = spokenNote(
     dbm,
     [
@@ -195,7 +195,7 @@ test("activity returns spoken quotes, mentions and attendance for a resolved per
         text: "the migration lands on Friday",
         timestamp: 0,
         speaker: "speaker_0",
-        speakerName: "Jorge Mercer",
+        speakerName: "Joaquin Mercer",
       },
     ],
     "Platform sync"
@@ -203,15 +203,15 @@ test("activity returns spoken quotes, mentions and attendance for a resolved per
 
   const { note: mentioning } = dbm.saveNote(
     "Retro",
-    "Jorge Mercer raised the rollback risk",
+    "Joaquin Mercer raised the rollback risk",
     "personal"
   );
   const { note: attended } = dbm.saveNote("Roadmap", "", "meeting");
   dbm.updateNote(attended.id, {
-    participants: JSON.stringify([{ email: "jorge@example.com", displayName: "Jorge Mercer" }]),
+    participants: JSON.stringify([{ email: "joaquin@example.com", displayName: "Joaquin Mercer" }]),
   });
 
-  const resolved = peopleResolver.resolve(dbm.db, "jorge mercer");
+  const resolved = peopleResolver.resolve(dbm.db, "joaquin mercer");
   const activity = peopleResolver.activity(dbm.db, { personId: resolved.person.person_id });
 
   assert.equal(activity.spoken.length, 1);
@@ -223,13 +223,13 @@ test("activity returns spoken quotes, mentions and attendance for a resolved per
 
 test("activity can be narrowed to one kind", () => {
   const dbm = createDb();
-  addContact(dbm, "jorge@example.com", "Jorge Mercer");
+  addContact(dbm, "joaquin@example.com", "Joaquin Mercer");
   spokenNote(dbm, [
-    { text: "only spoken here", timestamp: 0, speaker: "speaker_0", speakerName: "Jorge Mercer" },
+    { text: "only spoken here", timestamp: 0, speaker: "speaker_0", speakerName: "Joaquin Mercer" },
   ]);
-  dbm.saveNote("Retro", "Jorge Mercer was mentioned", "personal");
+  dbm.saveNote("Retro", "Joaquin Mercer was mentioned", "personal");
 
-  const resolved = peopleResolver.resolve(dbm.db, "jorge mercer");
+  const resolved = peopleResolver.resolve(dbm.db, "joaquin mercer");
   const activity = peopleResolver.activity(dbm.db, {
     personId: resolved.person.person_id,
     kinds: ["spoken"],

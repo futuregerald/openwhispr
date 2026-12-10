@@ -146,9 +146,9 @@ test("a timestamp-free segment is stored as unknown rather than zero", () => {
 test("three segments shred to three rows carrying seq, speaker and text", () => {
   const dbm = createDb();
   const noteId = seedNote(dbm, [
-    { text: "alpha", timestamp: 0, speaker: "speaker_0", speakerName: "Jorge" },
-    { text: "beta", timestamp: 3, speaker: "speaker_1", speakerName: "Molly" },
-    { text: "gamma", timestamp: 6, speaker: "speaker_0", speakerName: "Jorge" },
+    { text: "alpha", timestamp: 0, speaker: "speaker_0", speakerName: "Joaquin" },
+    { text: "beta", timestamp: 3, speaker: "speaker_1", speakerName: "Mirela" },
+    { text: "gamma", timestamp: 6, speaker: "speaker_0", speakerName: "Joaquin" },
   ]);
 
   reshredNote(dbm.db, noteId);
@@ -156,9 +156,9 @@ test("three segments shred to three rows carrying seq, speaker and text", () => 
   assert.deepEqual(
     segmentRows(dbm, noteId).map((r) => [r.seq, r.speaker_id, r.speaker_name, r.text]),
     [
-      [0, "speaker_0", "Jorge", "alpha"],
-      [1, "speaker_1", "Molly", "beta"],
-      [2, "speaker_0", "Jorge", "gamma"],
+      [0, "speaker_0", "Joaquin", "alpha"],
+      [1, "speaker_1", "Mirela", "beta"],
+      [2, "speaker_0", "Joaquin", "gamma"],
     ]
   );
   assert.equal(indexRow(dbm, noteId).segment_count, 3);
@@ -263,20 +263,20 @@ test("changing only a speaker mapping still relabels the indexed segments", () =
   reshredNote(dbm.db, noteId);
   assert.equal(segmentRows(dbm, noteId)[0].speaker_name, null);
 
-  dbm.setSpeakerMapping(noteId, "speaker_1", null, "Jorge", { origin: "manual" });
+  dbm.setSpeakerMapping(noteId, "speaker_1", null, "Joaquin", { origin: "manual" });
   reshredNote(dbm.db, noteId);
 
   assert.equal(
     segmentRows(dbm, noteId)[0].speaker_name,
-    "Jorge",
+    "Joaquin",
     "renaming a speaker leaves the transcript byte-identical, so the hash must cover the mappings"
   );
 });
 
-test("an explicit non-placeholder name wins over a mapping, and a placeholder stores null", () => {
+test("a mapping wins over an explicit name, as in the UI, and a placeholder stores null", () => {
   const dbm = createDb();
   const noteId = seedNote(dbm, [
-    { text: "alpha", timestamp: 0, speaker: "speaker_0", speakerName: "Jorge Mercer" },
+    { text: "alpha", timestamp: 0, speaker: "speaker_0", speakerName: "Joaquin Mercer" },
     {
       text: "beta",
       timestamp: 3,
@@ -292,7 +292,7 @@ test("an explicit non-placeholder name wins over a mapping, and a placeholder st
 
   assert.deepEqual(
     segmentRows(dbm, noteId).map((r) => r.speaker_name),
-    ["Jorge Mercer", null, null],
+    ["J. Mercer", null, null],
     "the index must label segments the way the UI does, and never store a placeholder as a person"
   );
 });
@@ -368,7 +368,7 @@ test("speaker mapping writes mark a note dirty even though the transcript is unt
   const dbm = createDb();
   const noteId = seedNote(dbm, [{ text: "alpha", timestamp: 0, speaker: "speaker_1" }]);
 
-  dbm.setSpeakerMapping(noteId, "speaker_1", null, "Jorge", { origin: "manual" });
+  dbm.setSpeakerMapping(noteId, "speaker_1", null, "Joaquin", { origin: "manual" });
   assert.equal(dbm._dirtyTranscriptNotes.has(noteId), true);
 
   dbm._dirtyTranscriptNotes.clear();
@@ -504,10 +504,10 @@ test("merging two speaker profiles relabels the segments of every note they touc
   const noteB = seedNote(dbm, [{ text: "from note b", timestamp: 0, speaker: "speaker_0" }]);
 
   const embedding = Buffer.from(new Float32Array([1, 0, 0]).buffer);
-  const winner = dbm.upsertSpeakerProfile("Jorge Mercer", "jorge@example.com", embedding);
+  const winner = dbm.upsertSpeakerProfile("Joaquin Mercer", "joaquin@example.com", embedding);
   const loser = dbm.upsertSpeakerProfile("J. Mercer", null, embedding);
 
-  dbm.setSpeakerMapping(noteA, "speaker_0", winner.id, "Jorge Mercer", { origin: "manual" });
+  dbm.setSpeakerMapping(noteA, "speaker_0", winner.id, "Joaquin Mercer", { origin: "manual" });
   dbm.setSpeakerMapping(noteB, "speaker_0", loser.id, "J. Mercer", { origin: "manual" });
   dbm._drainDirtyTranscriptNotes(10);
 
@@ -524,7 +524,7 @@ test("merging two speaker profiles relabels the segments of every note they touc
 
   assert.equal(
     segmentRows(dbm, noteB)[0].speaker_name,
-    "Jorge Mercer",
+    "Joaquin Mercer",
     "leaving the old label indexed makes find_person miss everything that speaker said"
   );
 });

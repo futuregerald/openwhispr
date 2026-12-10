@@ -379,7 +379,7 @@ test("note 14's real shape is refused a split: the after-piece is 92 hours long"
   assert.equal(result.pieces[0].indices.length, segments.length);
 });
 
-test("note 14's real shape scores 3, so the max-piece guard is what rejects it", async () => {
+test("note 14's real shape scores 5, so the max-piece guard is what rejects it", async () => {
   const { detectCallBoundaries, MAX_PIECE_SECONDS } = await load();
 
   const result = detectCallBoundaries(note14OverlongShape(), {
@@ -388,8 +388,8 @@ test("note 14's real shape scores 3, so the max-piece guard is what rejects it",
 
   assert.equal(result.boundaries.length, 1);
   const [boundary] = result.boundaries;
-  assert.equal(boundary.score, 3);
-  assert.deepEqual(boundary.reasons, ["farewell-cue", "long-gap"]);
+  assert.equal(boundary.score, 5);
+  assert.deepEqual(boundary.reasons, ["farewell-cue", "long-gap", "very-long-gap"]);
   assert.ok(Math.abs(boundary.gapSeconds - 6567) < 1e-6, `gap was ${boundary.gapSeconds}`);
   assert.ok(Math.abs(boundary.before.durationSeconds - 2019.6) < 1e-6);
   assert.ok(Math.abs(boundary.after.durationSeconds - 332280) < 1e-6);

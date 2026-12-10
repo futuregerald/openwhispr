@@ -66,7 +66,7 @@ test("transcript_segments cascades from notes so a deleted note leaves no segmen
     .prepare(
       "INSERT INTO transcript_segments (note_id, seq, speaker_id, speaker_name, text, offset_ms, started_at_ms, timestamp_kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
     )
-    .run(note.id, 0, "speaker_0", "Jorge", "hello", 0, null, "relative");
+    .run(note.id, 0, "speaker_0", "Joaquin", "hello", 0, null, "relative");
 
   assert.equal(
     db.db.prepare("SELECT COUNT(*) AS c FROM transcript_segments").get().c,
@@ -122,7 +122,7 @@ test("transcript_segments_fts mirrors inserts, updates and deletes of its conten
   const insert = db.db.prepare(
     "INSERT INTO transcript_segments (note_id, seq, speaker_id, speaker_name, text, offset_ms, started_at_ms, timestamp_kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
   );
-  insert.run(note.id, 0, "speaker_0", "Jorge", "the quarterly revenue projection", 0, null, "relative");
+  insert.run(note.id, 0, "speaker_0", "Joaquin", "the quarterly revenue projection", 0, null, "relative");
 
   const matches = (term) =>
     db.db

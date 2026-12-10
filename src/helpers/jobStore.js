@@ -82,9 +82,13 @@ class JobStore {
       payload = {};
     }
 
-    this.db
-      .prepare("UPDATE jobs SET payload = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
-      .run(JSON.stringify({ ...payload, ...extraPayload }), existing.id);
+    this.db.prepare("UPDATE jobs SET payload = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(
+      JSON.stringify({
+        ...payload,
+        ...(typeof extraPayload === "function" ? extraPayload(payload) : extraPayload),
+      }),
+      existing.id
+    );
     return true;
   }
 
@@ -112,6 +116,20 @@ class JobStore {
          WHERE id = ?`
       )
       .run(String(error?.message || error || "unknown"), id);
+  }
+
+  hasActivePostCallJob(noteId) {
+    return (
+      this.db
+        .prepare(
+          `SELECT 1 FROM jobs
+           WHERE kind = 'post-call-pipeline'
+             AND status IN ('${PENDING}', '${RUNNING}')
+             AND json_extract(payload, '$.noteId') = ?
+           LIMIT 1`
+        )
+        .get(noteId) !== undefined
+    );
   }
 
   pending() {
