@@ -1,5 +1,6 @@
 import { resolvePrompt } from "./prompts/index";
-import { neutraliseContextMarkers } from "../helpers/userContextBlock.js";
+import { buildChatContextSection, CHAT_DATA_RULE } from "../helpers/chatContext.js";
+import { createFenceToken } from "../helpers/promptFence.js";
 
 export {
   resolvePrompt,
@@ -43,10 +44,22 @@ const TOOL_INSTRUCTIONS: Record<string, string> = {
     "Use get_calendar_events to check the user's schedule, upcoming meetings, or calendar events.",
 };
 
+export interface ChatNoteContext {
+  note?: {
+    id: number | null;
+    folderId?: number | null;
+    title: string;
+    content: string;
+    transcript?: string;
+  };
+  rag?: Array<{ id: number; title: string; content: string }>;
+}
+
 export function getAgentSystemPrompt(
   availableTools?: string[],
-  noteContext?: string,
-  userContextBlock?: string
+  noteContext?: ChatNoteContext,
+  userContextBlock?: string,
+  fenceToken: string = createFenceToken()
 ): string {
   let prompt = resolvePrompt("chatAgent", { agentName: null });
 
@@ -57,11 +70,16 @@ export function getAgentSystemPrompt(
     }
   }
 
-  if (noteContext) {
+  const contextSection = noteContext ? buildChatContextSection(noteContext, fenceToken) : "";
+  if (contextSection) {
     prompt +=
       "\n\nBelow are notes from the user's library that may be relevant. " +
       "Reference them naturally if they help answer the question.\n\n" +
-      neutraliseContextMarkers(noteContext);
+      contextSection;
+  }
+
+  if (contextSection || (availableTools && availableTools.length > 0)) {
+    prompt += "\n\n" + CHAT_DATA_RULE;
   }
 
   if (userContextBlock) prompt += userContextBlock;

@@ -1,3 +1,5 @@
+import { redactLabel } from "../helpers/promptFence.js";
+
 export interface LabelledSegment {
   label: string;
   text: string;
@@ -21,7 +23,7 @@ export const buildNoteActionInput = ({
 }: NoteActionInputSource): NoteActionInput => {
   const transcriptText =
     labelledSegments.length > 0
-      ? labelledSegments.map((s) => `${s.label}: ${s.text}`).join("\n")
+      ? labelledSegments.map((s) => `${redactLabel(s.label)}: ${s.text}`).join("\n")
       : rawTranscript;
 
   const promptText = [

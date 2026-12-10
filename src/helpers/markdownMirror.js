@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const debugLogger = require("./debugLogger");
+const { stripRemoteImages } = require("./remoteImageStrip.js");
 
 class MarkdownMirror {
   constructor() {
@@ -72,7 +73,7 @@ class MarkdownMirror {
       }
 
       const frontmatter = this._buildFrontmatter(note, dirName);
-      const body = note.enhanced_content || note.content || "";
+      const body = stripRemoteImages(note.enhanced_content || note.content || "");
       fs.writeFileSync(newFilePath, `${frontmatter}\n\n${body}`, "utf-8");
     } catch (err) {
       debugLogger.error(

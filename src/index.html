@@ -1,15 +1,19 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="./assets/icon.png" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="img-src 'self' file: data: blob: https://www.gravatar.com"
+    />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="stylesheet" href="./assets/fonts/noto-sans.css">
-    <link rel="stylesheet" href="./assets/fonts/ibm-plex-mono.css">
+    <link rel="stylesheet" href="./assets/fonts/noto-sans.css" />
+    <link rel="stylesheet" href="./assets/fonts/ibm-plex-mono.css" />
     <title>OpenWhispr</title>
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/main.jsx"></script>
   </body>
-</html> 
+</html>
