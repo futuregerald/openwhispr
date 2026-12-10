@@ -1625,13 +1625,13 @@
       "general": {
         "label": "Allgemeiner Kontext",
         "description": "Dein Team, deine Projekte und dein Vokabular. Wird für Besprechungsnotizen, Titel, Besprechungstyp-Erkennung und den Chat-Agenten verwendet.",
-        "placeholder": "Team: Molly Finn (PM), Mauricio Reis (SWE)… · Projekte: CPT, SkillSync…",
+        "placeholder": "Team: Alex Morgan (PM), Sam Rivera (engineer)… · Projekte: Website-Relaunch…",
         "help": "Geht an das Modell, das du konfiguriert hast — auch an einen Cloud-Anbieter. Auf einem kleinen lokalen Modell kann es übersprungen werden, damit das Transkript noch passt."
       },
       "dictation": {
         "label": "Diktat-Kontext",
         "description": "Bevorzugte Schreibweisen, verwendet beim Bereinigen deines Diktats.",
-        "placeholder": "„Mauricio Reis“, nicht „Maurizio Race“",
+        "placeholder": "„Sam Rivera“, nicht „Sam Rivers“",
         "help": "Das korrigiert die Schreibweise im bereinigten Text. Wird ein Name falsch gehört, trage ihn ins benutzerdefinierte Wörterbuch ein — das beeinflusst die Transkription selbst."
       },
       "counter": "{{count}} / {{max}}"

@@ -35,7 +35,7 @@ function createDb() {
 }
 
 // The real note 95: a 2h42m recording holding two back-to-back calls separated by
-// one 105.4s silence, with complete speaker turnover and real farewell/opening text.
+// one 105.4s silence, with complete speaker turnover and farewell/opening text.
 // `base`/`scale` switch the stored time base: relative seconds (the real data) or
 // epoch milliseconds (the other base `deriveTimestamps` has to cope with).
 const FILLER = [
@@ -49,14 +49,14 @@ const FILLER = [
 
 const FAREWELL_TAIL = {
   27: "so that is everything from my side",
-  28: "I have to drop out, I'm going to have lunch",
-  29: "Thank you. Good one.",
+  28: "I have to run, I'm going to get coffee",
+  29: "Thanks. See you later.",
 };
 
 const OPENING_HEAD = {
-  0: "You already three minutes late.",
-  1: "that's perfectly fine. That's on time.",
-  2: "Fill me in what's happening with life.",
+  0: "You're late by three minutes.",
+  1: "no worries. We are on time.",
+  2: "Catch me up on the project status.",
 };
 
 const PARENT_ORIGIN_MS = 1790870467607;
@@ -71,8 +71,8 @@ const speakersFor = (names, ids) => (i) => ({
 
 function note95Shape({ base = RELATIVE_FIRST_STAMP, scale = 1 } = {}) {
   const stamp = (seconds) => base + seconds * scale;
-  const beforeSpeaker = speakersFor(["Jorge", "Regina"], ["SPEAKER_00", "SPEAKER_01"]);
-  const afterSpeaker = speakersFor(["Fabian", "Molly"], ["SPEAKER_02", "SPEAKER_03"]);
+  const beforeSpeaker = speakersFor(["Dmitri", "Priya"], ["SPEAKER_00", "SPEAKER_01"]);
+  const afterSpeaker = speakersFor(["Tomas", "Nora"], ["SPEAKER_02", "SPEAKER_03"]);
   const out = [];
   for (let i = 0; i < 30; i += 1) {
     out.push({

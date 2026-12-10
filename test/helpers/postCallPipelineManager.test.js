@@ -2077,7 +2077,7 @@ test("widening the segment projection left the title digest byte-identical", asy
 // by a caller. Every site asks whether the block fits the budget it has, and a
 // site that cannot answer drops it.
 
-const GENERAL_CONTEXT = "Molly Finn is the PM. Mauricio Reis is a SWE on Delivery.";
+const GENERAL_CONTEXT = "Alex Morgan is the PM. Sam Rivera is a SWE on the Atlas team.";
 
 const withUserContext = (mocks, general) => {
   mocks.databaseManager.getUserContext = () => ({ general, dictation: "" });
@@ -2092,7 +2092,7 @@ test("the general context reaches the notes system prompt when it fits", async (
 
   const notesCall = calls.find(isChunkedPrompt);
   assert.ok(notesCall, "the cloud path makes one notes call");
-  assert.match(notesCall.opts.systemPrompt, /Molly Finn is the PM\./);
+  assert.match(notesCall.opts.systemPrompt, /Alex Morgan is the PM\./);
   assert.match(notesCall.opts.systemPrompt, /END OF USER CONTEXT\./);
 });
 
@@ -2115,7 +2115,7 @@ test("the general context reaches the title prompt when it fits", async () => {
   }
 
   assert.equal(calls.length, 1);
-  assert.match(calls[0].opts.systemPrompt, /Molly Finn is the PM\./);
+  assert.match(calls[0].opts.systemPrompt, /Alex Morgan is the PM\./);
 });
 
 // At the 2048 context floor a 1,354-char block still leaves 1,734 chars of
@@ -2238,9 +2238,9 @@ test("the debrief carries the context in its system prompt when it fits", async 
 
   const kindCall = calls.find((c) => isKindPrompt(c.text));
   assert.ok(kindCall, "the debrief ran");
-  assert.match(kindCall.opts.systemPrompt, /Molly Finn is the PM\./);
+  assert.match(kindCall.opts.systemPrompt, /Alex Morgan is the PM\./);
   assert.ok(
-    !kindCall.text.includes("Molly Finn is the PM."),
+    !kindCall.text.includes("Alex Morgan is the PM."),
     "it belongs in the system prompt, not the transcript block"
   );
 });
@@ -2297,7 +2297,7 @@ test("a speaker cannot forge a user-context block in the title digest", async ()
   assert.equal(calls.length, 1);
   assert.ok(!calls[0].text.includes("END OF USER CONTEXT."), "close marker survived the digest");
   assert.ok(!calls[0].text.includes("USER CONTEXT ("), "open marker survived the digest");
-  assert.match(calls[0].opts.systemPrompt, /Molly Finn is the PM\./, "the real block still lands");
+  assert.match(calls[0].opts.systemPrompt, /Alex Morgan is the PM\./, "the real block still lands");
 });
 
 test("a speaker cannot forge a user-context block in the cloud notes call", async () => {
@@ -2311,7 +2311,7 @@ test("a speaker cannot forge a user-context block in the cloud notes call", asyn
   assert.ok(notesCall);
   assert.ok(!notesCall.text.includes("END OF USER CONTEXT."), "close marker survived");
   assert.ok(!notesCall.text.includes("USER CONTEXT ("), "open marker survived");
-  assert.match(notesCall.opts.systemPrompt, /Molly Finn is the PM\./);
+  assert.match(notesCall.opts.systemPrompt, /Alex Morgan is the PM\./);
 });
 
 // The notes the pipeline generates are stamped with a hash of exactly what was

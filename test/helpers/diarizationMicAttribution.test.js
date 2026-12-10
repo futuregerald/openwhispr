@@ -18,7 +18,7 @@ function stubbedManager() {
 
 const DIARIZED = [{ speaker: "spk0", start: 0, end: 6000 }];
 
-const ECHO_TEXT = "yeah and I have a small wood chipper in the garage";
+const ECHO_TEXT = "yeah and I keep a spare ladder in the shed";
 
 // `mergeWithTranscript` is handed timestamps in RELATIVE SECONDS
 // (ipcHandlers.js normalises before the call). A window expressed in milliseconds is
@@ -177,7 +177,7 @@ test("the empty-diarization path keeps the lock the user set in the stored trans
         source: "mic",
         timestamp: 3,
         speaker: "speaker_1",
-        speakerName: "Fabian",
+        speakerName: "Tomas",
         speakerLocked: true,
         speakerLockSource: "user",
       },
@@ -187,7 +187,7 @@ test("the empty-diarization path keeps the lock the user set in the stored trans
   const final = mergeTranscriptSegments(stored, attributed);
 
   assert.equal(final.length, 1, "the locked segment must be matched, not duplicated");
-  assert.equal(final[0].speakerName, "Fabian", "the name the user set survives the merge");
+  assert.equal(final[0].speakerName, "Tomas", "the name the user set survives the merge");
   assert.equal(final[0].speakerLocked, true);
   assert.equal(final[0].speakerLockSource, "user");
   assert.equal(final[0].speakerStatus, "locked");

@@ -31,28 +31,28 @@ const run = (speakers, texts, startAt, step, count) => {
   return out;
 };
 
-// Note 95's shape: one 2h+ recording holding two calls, separated by a single
-// 105.4s silence, with complete speaker turnover and real farewell/opening text.
+// Synthetic shape: one 2h+ recording holding two calls, separated by a single
+// 105.4s silence, with complete speaker turnover and farewell/opening text.
 const FAREWELL_TAIL = {
   27: "so that is everything from my side",
-  28: "I have to drop out, I'm going to have lunch",
-  29: "Thank you. Good one.",
+  28: "I have to run, I'm going to get coffee",
+  29: "Thanks. See you later.",
 };
 
 const OPENING_HEAD = {
-  0: "You already three minutes late.",
-  1: "that's perfectly fine. That's on time.",
-  2: "Fill me in what's happening with life.",
+  0: "You're late by three minutes.",
+  1: "no worries. We are on time.",
+  2: "Catch me up on the project status.",
 };
 
 const note95Shape = ({ base = 0, scale = 1, afterCount = 30, afterStep = 20 } = {}) => {
   const stamp = (seconds) => base + seconds * scale;
-  const before = run(["Jorge", "Regina"], [], 0, 20, 30).map((seg, i) => ({
+  const before = run(["Dmitri", "Priya"], [], 0, 20, 30).map((seg, i) => ({
     ...seg,
     text: FAREWELL_TAIL[i] ?? seg.text,
     timestamp: stamp(i * 20),
   }));
-  const after = run(["Fabian", "Molly"], [], 0, afterStep, afterCount).map((seg, i) => ({
+  const after = run(["Tomas", "Nora"], [], 0, afterStep, afterCount).map((seg, i) => ({
     ...seg,
     text: OPENING_HEAD[i] ?? seg.text,
     timestamp: stamp(685.4 + i * afterStep),
@@ -91,7 +91,7 @@ test("an empty transcript refuses rather than reporting a boundary", async () =>
 test("a single segment refuses: there is nothing to put either side of a gap", async () => {
   const { detectCallBoundaries } = await load();
 
-  const result = detectCallBoundaries([segment("Jorge", "hello", 10)]);
+  const result = detectCallBoundaries([segment("Dmitri", "hello", 10)]);
 
   assert.deepEqual(result.boundaries, []);
   assert.equal(result.refused, "insufficient-timestamps");
@@ -211,7 +211,7 @@ test("note 14's clusters would otherwise score as boundaries", async () => {
 test("one segment with no timestamp refuses the whole note", async () => {
   const { detectCallBoundaries } = await load();
 
-  const segments = [...note95Shape(), segment("Molly", "and that was it", null)];
+  const segments = [...note95Shape(), segment("Nora", "and that was it", null)];
   const result = detectCallBoundaries(segments);
 
   assert.deepEqual(result.boundaries, []);
@@ -223,8 +223,8 @@ test("a note mixing epoch-ms and relative-seconds stamps refuses", async () => {
 
   const segments = [
     ...note95Shape({ base: 1790870467607, scale: 1000 }),
-    segment("Molly", "and that was it", 12),
-    segment("Molly", "really it was", 44),
+    segment("Nora", "and that was it", 12),
+    segment("Nora", "really it was", 44),
   ];
   const result = detectCallBoundaries(segments);
 
@@ -262,7 +262,7 @@ test("a farewell beyond the 120s window before the gap does not count", async ()
     i === 28 || i === 29 ? { ...seg, text: "the index is still building" } : seg
   );
   // Move the farewell 300s back from the end of the first call.
-  segments[14] = { ...segments[14], text: "I have to drop out, I'm going to have lunch" };
+  segments[14] = { ...segments[14], text: "I have to run, I'm going to get coffee" };
 
   const result = detectCallBoundaries(segments);
 
@@ -274,7 +274,7 @@ test("a farewell beyond the 120s window before the gap does not count", async ()
 test("one continuous call reports no boundary and no refusal", async () => {
   const { detectCallBoundaries } = await load();
 
-  const result = detectCallBoundaries(run(["Jorge", "Regina"], [], 0, 20, 40));
+  const result = detectCallBoundaries(run(["Dmitri", "Priya"], [], 0, 20, 40));
 
   assert.equal(result.refused, undefined);
   assert.deepEqual(result.boundaries, []);
@@ -293,11 +293,11 @@ test("the wrapped detector defaults are the plan's: a 30s gap and a 20-segment m
 test("a 29s silence is not even a candidate gap", async () => {
   const { detectCallBoundaries } = await load();
 
-  const before = run(["Jorge", "Regina"], [], 0, 20, 30).map((seg, i) => ({
+  const before = run(["Dmitri", "Priya"], [], 0, 20, 30).map((seg, i) => ({
     ...seg,
     text: FAREWELL_TAIL[i] ?? seg.text,
   }));
-  const after = run(["Fabian", "Molly"], [], 609, 20, 30).map((seg, i) => ({
+  const after = run(["Tomas", "Nora"], [], 609, 20, 30).map((seg, i) => ({
     ...seg,
     text: OPENING_HEAD[i] ?? seg.text,
   }));
@@ -337,7 +337,7 @@ const weld = (parts) => {
   return segments;
 };
 
-// Note 14's real measured shape: a 397-segment first call spanning 2019.6s, a
+// Synthetic shape: a 397-segment first call spanning 2019.6s, a
 // 6567s silence, then a second piece spanning 332280s (92 hours). The farewell
 // is real ("Alright, okay, bye.") and the speakers are the same either side, so
 // the boundary scores exactly 3 — farewell-cue + long-gap — and is a genuine
@@ -348,22 +348,22 @@ const note14OverlongShape = () =>
     { count: 11077, step: 30, speakers: ["Alex", "Blair"], gapBefore: 6567 },
   ]);
 
-// Note 95's real measured piece durations: 7206s and 2380s, either side of the
+// Synthetic piece durations: 7206s and 2380s, either side of the
 // 105.4s silence. Both clear the four-hour cap comfortably.
 const note95RealShape = () =>
   weld([
     {
       count: 361,
       step: 7206 / 360,
-      speakers: ["Jorge", "Regina"],
-      farewell: "Thank you. Good one.",
+      speakers: ["Dmitri", "Priya"],
+      farewell: "Thanks. See you later.",
     },
     {
       count: 120,
       step: 20,
-      speakers: ["Fabian", "Molly"],
+      speakers: ["Tomas", "Nora"],
       gapBefore: 105.4,
-      opening: "that's perfectly fine. That's on time.",
+      opening: "no worries. We are on time.",
     },
   ]);
 
@@ -421,21 +421,21 @@ test("the max-piece guard runs after the five-minute loop, on the pieces it sett
   // against 7), which merges the short piece leftward; only then does the cap
   // see the over-long third piece and drop the surviving boundary too.
   const segments = weld([
-    { count: 30, step: 20, speakers: ["Alex", "Blair"], farewell: "Thank you. Good one." },
+    { count: 30, step: 20, speakers: ["Alex", "Blair"], farewell: "Thanks. See you later." },
     {
       count: 20,
       step: 14,
       speakers: ["Casey", "Devon"],
       gapBefore: 105.4,
-      opening: "that's perfectly fine. That's on time.",
-      farewell: "Thank you. Good one.",
+      opening: "no worries. We are on time.",
+      farewell: "Thanks. See you later.",
     },
     {
       count: 600,
       step: 30,
       speakers: ["Erin", "Frankie"],
       gapBefore: 200,
-      opening: "that's perfectly fine. That's on time.",
+      opening: "no worries. We are on time.",
     },
   ]);
 

@@ -89,8 +89,8 @@ test("calendar events parse an offset-bearing start time and link their note", (
     organizer_email: "jorge@example.com",
     hangout_link: "https://meet.example.com/abc",
     attendees: JSON.stringify([
-      { email: "jorge@example.com", displayName: "Jorge Chayan", responseStatus: "accepted" },
-      { email: "molly@example.com", displayName: "Molly Finn", responseStatus: "tentative" },
+      { email: "jorge@example.com", displayName: "Jorge Mercer", responseStatus: "accepted" },
+      { email: "molly@example.com", displayName: "Alex Morgan", responseStatus: "tentative" },
     ]),
   });
   const { note } = dbm.saveNote("Platform sync", "", "meeting");
@@ -101,7 +101,7 @@ test("calendar events parse an offset-bearing start time and link their note", (
   assert.equal(event.id, "evt-1");
   assert.equal(event.linked_note_id, note.id);
   assert.equal(event.attendees_count, 2);
-  assert.equal(event.attendees[0].display_name, "Jorge Chayan");
+  assert.equal(event.attendees[0].display_name, "Jorge Mercer");
   assert.equal(event.attendees[1].response_status, "tentative");
   assert.equal(event.is_all_day, false);
   assert.equal(event.hangout_link, "https://meet.example.com/abc");

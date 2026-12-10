@@ -1625,13 +1625,13 @@
       "general": {
         "label": "通用背景",
         "description": "你的團隊、專案和術語。用於會議筆記、筆記標題、會議類型辨識和聊天助理。",
-        "placeholder": "團隊：Molly Finn (PM)、Mauricio Reis (SWE)… · 專案：CPT、SkillSync…",
+        "placeholder": "團隊：Alex Morgan (PM)、Sam Rivera (SWE)… · 專案：網站改版…",
         "help": "會傳送給你設定的模型，包括雲端服務商。在較小的本機模型上，為了讓轉錄內容放得下，這部分可能會被略過。"
       },
       "dictation": {
         "label": "口述背景",
         "description": "偏好的拼寫，在整理口述文字時使用。",
-        "placeholder": "是「Mauricio Reis」，不是「Maurizio Race」",
+        "placeholder": "是「Sam Rivera」，不是「Sam Rivers」",
         "help": "這會修正整理後文字中的拼寫。如果名字被聽錯，請加入自訂辭典——那才會影響轉錄本身。"
       },
       "counter": "{{count}} / {{max}}"

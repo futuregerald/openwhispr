@@ -91,7 +91,16 @@ function createHandlers({ diarizeImpl, available = true, note } = {}) {
     webContents: { send: (_channel, payload) => sent.push(payload) },
   };
 
-  return { handlers, writes, embeddingStore, autoLabelled, broadcasts, sent, destroyedWin, liveWin };
+  return {
+    handlers,
+    writes,
+    embeddingStore,
+    autoLabelled,
+    broadcasts,
+    sent,
+    destroyedWin,
+    liveWin,
+  };
 }
 
 const SEGMENTS = [
@@ -156,7 +165,7 @@ test("merges against the stored transcript rather than replacing it", async () =
         text: "hello there",
         source: "system",
         timestamp: EPOCH,
-        speakerName: "Fabian",
+        speakerName: "Tomas",
         speakerLocked: true,
         speakerLockSource: "user",
       },
@@ -170,7 +179,7 @@ test("merges against the stored transcript rather than replacing it", async () =
   const stored = JSON.parse(writes.at(-1).updates.transcript);
   assert.equal(stored.length, 2, "no segment may be added or lost by the merge");
   const named = stored.find((s) => s.source === "system");
-  assert.equal(named.speakerName, "Fabian", "a user-locked name must survive diarization");
+  assert.equal(named.speakerName, "Tomas", "a user-locked name must survive diarization");
   assert.equal(named.speaker, "speaker_0", "but the cluster is still refined by diarization");
 });
 
@@ -182,7 +191,7 @@ test("sends the renderer the merged segments, not the un-merged diarized ones", 
         text: "hello there",
         source: "system",
         timestamp: EPOCH,
-        speakerName: "Fabian",
+        speakerName: "Tomas",
         speakerLocked: true,
         speakerLockSource: "user",
       },
@@ -197,7 +206,7 @@ test("sends the renderer the merged segments, not the un-merged diarized ones", 
   const named = sent[0].segments.find((s) => s.source === "system");
   assert.equal(
     named.speakerName,
-    "Fabian",
+    "Tomas",
     "the renderer must receive the merged form; the un-merged one would be written back over the stored transcript on the next speaker edit"
   );
 });
@@ -375,7 +384,12 @@ test("shared module: parse reports failures through the caller's logger, not a g
 
 const AUDIO_STARTED_AT = 1788877046345;
 
-function runWithOrigin(handlers, win, noteId, { segments = SEGMENTS, startedAt = AUDIO_STARTED_AT } = {}) {
+function runWithOrigin(
+  handlers,
+  win,
+  noteId,
+  { segments = SEGMENTS, startedAt = AUDIO_STARTED_AT } = {}
+) {
   return handlers._startOrSkipDiarization(
     "session-1",
     "/tmp/ow-test-raw.pcm",

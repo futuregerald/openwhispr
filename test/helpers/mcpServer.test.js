@@ -442,7 +442,7 @@ test("an oversized nested array still returns segments rather than an empty stub
         segments: Array.from({ length: 200 }, (_, seq) => ({
           seq,
           speaker_id: "speaker_0",
-          speaker_name: "Jorge Chayan",
+          speaker_name: "Jorge Mercer",
           text: "a perfectly ordinary sentence of about this length, said out loud",
           offset_ms: seq * 3000,
           started_at_ms: null,

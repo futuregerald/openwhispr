@@ -1625,13 +1625,13 @@
       "general": {
         "label": "Contexte général",
         "description": "Votre équipe, vos projets et votre vocabulaire. Utilisé pour les notes de réunion, les titres, la détection du type de réunion et l'agent de discussion.",
-        "placeholder": "Équipe : Molly Finn (PM), Mauricio Reis (SWE)… · Projets : CPT, SkillSync…",
+        "placeholder": "Équipe : Alex Morgan (PM), Sam Rivera (engineer)… · Projets : Refonte du site web…",
         "help": "Transmis au modèle que vous avez configuré, y compris un fournisseur cloud. Sur un petit modèle local, il peut être ignoré pour que la transcription tienne encore."
       },
       "dictation": {
         "label": "Contexte de dictée",
         "description": "Orthographes préférées, utilisées lors du nettoyage de votre dictée.",
-        "placeholder": "« Mauricio Reis » et non « Maurizio Race »",
+        "placeholder": "« Sam Rivera » et non « Sam Rivers »",
         "help": "Ceci corrige l'orthographe dans le texte nettoyé. Si un nom est mal entendu, ajoutez-le au Dictionnaire personnalisé : c'est lui qui influence la transcription."
       },
       "counter": "{{count}} / {{max}}"
