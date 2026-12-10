@@ -22,6 +22,7 @@ export type CallPiece = {
   endsAt: number;
   /** `endsAt - startsAt`, converted to seconds using `unit`. */
   durationSeconds: number;
+  activeSeconds: number;
 };
 
 /**
@@ -63,7 +64,7 @@ export type CallBoundaryReport = {
   unit: "epoch-ms" | "relative-seconds";
   pieces: CallPiece[];
   boundaries: CallBoundary[];
-  refused?: "insufficient-timestamps" | "unassigned-segments";
+  refused?: "insufficient-timestamps" | "unassigned-segments" | "cut-not-found";
 };
 
 /** Silence at or above this length starts a new candidate session. */
@@ -84,7 +85,8 @@ export declare const MIN_SESSION_SEGMENTS: 20;
 export declare const MIN_PIECE_SECONDS: 300;
 /**
  * `4 * 60 * 60` — four hours in seconds. A boundary is dropped when either of
- * its own adjacent pieces is longer than this.
+ * its own adjacent pieces holds more than this much speech (`activeSeconds`, not the wall-clock
+ * `durationSeconds`, so idle hours inside a piece never veto a cut).
  *
  * Independent of the 2-hour recording cap in `recordingLimits.js`: "Keep
  * recording" extends that cap, so a single real call can run past two hours
@@ -121,6 +123,12 @@ export declare const MIN_PIECE_SECONDS: 300;
  * implausibly long.
  */
 export declare const MAX_PIECE_SECONDS: 14400;
+export declare const VERY_LONG_GAP_SECONDS: 2700;
+export declare const VERY_LONG_GAP_WEIGHT: 2;
+
+export declare function isContentBackedBoundary(
+  boundary: { reasons?: readonly string[] } | null | undefined
+): boolean;
 
 /**
  * Finds the seams between back-to-back calls welded into one recording.

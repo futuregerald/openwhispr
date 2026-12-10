@@ -471,3 +471,33 @@ test("a repair that re-bases nothing records no origin rather than a misleading 
   assert.equal(note.transcript_origin_ms, null);
   assert.equal(note.transcript_origin_source, null);
 });
+
+test("a repair that rewrites every timestamp keeps the notes' speaker names renamable", () => {
+  const {
+    captureSpeakerNames,
+    planRenames,
+    parseRecord,
+  } = require("../../src/helpers/noteSpeakerNames.js");
+  const db = createDb();
+  const id = noteWithTranscript(db, brokenSegments());
+  db.db.prepare("UPDATE notes SET enhanced_content = 'Rowan agreed.' WHERE id = ?").run(id);
+  db.setNoteSpeakerNames(id, captureSpeakerNames(brokenSegments(), {}, "You"));
+
+  repairNoteAttribution({
+    noteId: id,
+    databaseManager: db,
+    broadcast: () => {},
+    userDataDir,
+  });
+
+  const stored = db.db
+    .prepare("SELECT transcript, enhanced_speaker_names FROM notes WHERE id = ?")
+    .get(id);
+  const plan = planRenames(
+    parseRecord(stored.enhanced_speaker_names),
+    JSON.parse(stored.transcript),
+    {},
+    "You"
+  );
+  assert.equal(plan.skipped.stale, 0, "the anchors still pointed at the pre-repair timestamps");
+});

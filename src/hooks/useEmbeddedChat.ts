@@ -50,16 +50,13 @@ export function useEmbeddedChat({
   });
 
   const noteContext = useMemo(
-    () =>
-      [
-        `Note ID: ${noteId}`,
-        folderId != null ? `Folder ID: ${folderId}` : "",
-        `Title: ${noteTitle}`,
-        `Content:\n${noteContent}`,
-        noteTranscript ? `\nTranscript:\n${noteTranscript}` : "",
-      ]
-        .filter(Boolean)
-        .join("\n"),
+    () => ({
+      id: noteId,
+      folderId,
+      title: noteTitle,
+      content: noteContent,
+      transcript: noteTranscript,
+    }),
     [folderId, noteContent, noteId, noteTitle, noteTranscript]
   );
 

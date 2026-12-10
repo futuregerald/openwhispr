@@ -1,6 +1,9 @@
 export type BoundarySegment = {
   text?: string | null;
   speakerName?: string | null;
+  speaker?: string | null;
+  source?: string | null;
+  speakerIdentity?: string | null;
   timestamp?: number | null;
 };
 
@@ -8,7 +11,8 @@ export type BoundarySegment = {
  * Stable, machine-readable signal names. Callers and later pipeline phases read
  * these; they appear in this order whenever they fire.
  */
-export type CallBoundaryReason = "farewell-cue" | "opening-cue" | "speaker-turnover" | "long-gap";
+export type CallBoundaryReason =
+  "farewell-cue" | "opening-cue" | "speaker-turnover" | "long-gap" | "very-long-gap";
 
 export type CallBoundaryScore = {
   /**
@@ -82,3 +86,7 @@ export declare function scoreCallBoundary(options: {
   after?: BoundarySegment[] | null;
   gapSeconds?: number | null;
 }): CallBoundaryScore;
+
+export declare function speakerIdentityResolver(
+  segments: readonly BoundarySegment[]
+): (segment: BoundarySegment) => string | null;

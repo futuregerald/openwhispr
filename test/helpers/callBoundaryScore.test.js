@@ -250,3 +250,62 @@ test("a closing phrase does not fire the opening cue it happens to contain", asy
 
   assert.deepEqual(result.reasons, []);
 });
+
+const byId = (speaker, timestamp, extra = {}) => ({
+  id: `seg-${timestamp}`,
+  source: "system",
+  speaker,
+  text: "the migration runs nightly",
+  timestamp,
+  ...extra,
+});
+
+test("speaker turnover reads speaker ids when no segment carries a name", async () => {
+  const { scoreCallBoundary } = await load();
+
+  const result = scoreCallBoundary({
+    before: [byId("speaker_0", 100), byId("speaker_0", 140)],
+    after: [byId("speaker_1", 300), byId("speaker_1", 340)],
+    gapSeconds: 200,
+  });
+
+  assert.deepEqual(result.reasons, ["speaker-turnover", "long-gap"]);
+});
+
+test("the recorder is never a speaker: a window with only the mic has no turnover to report", async () => {
+  const { scoreCallBoundary } = await load();
+
+  const byRecorderId = scoreCallBoundary({
+    before: [byId("you", 100, { source: "mic" })],
+    after: [byId("speaker_0", 300)],
+    gapSeconds: 200,
+  });
+  const byMicSource = scoreCallBoundary({
+    before: [byId("speaker_7", 100, { source: "mic" })],
+    after: [byId("speaker_0", 300)],
+    gapSeconds: 200,
+  });
+
+  assert.deepEqual(byRecorderId.reasons, ["long-gap"]);
+  assert.deepEqual(byMicSource.reasons, ["long-gap"]);
+});
+
+test("a resolved identity beats the raw fields, so one named id is one speaker", async () => {
+  const { scoreCallBoundary, speakerIdentityResolver } = await load();
+  const everything = [
+    byId("speaker_0", 100, { speakerName: "Dana" }),
+    byId("speaker_0", 140),
+    byId("speaker_0", 300),
+  ];
+  const identityOf = speakerIdentityResolver(everything);
+  const withIdentity = (segment) => ({ ...segment, speakerIdentity: identityOf(segment) });
+
+  const result = scoreCallBoundary({
+    before: [withIdentity(everything[0])],
+    after: [withIdentity(everything[2])],
+    gapSeconds: 200,
+  });
+
+  assert.equal(identityOf(everything[1]), "dana");
+  assert.deepEqual(result.reasons, ["long-gap"]);
+});

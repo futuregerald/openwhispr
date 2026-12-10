@@ -1,7 +1,11 @@
 // @ts-check
 
 import { detectSessions } from "./detectWeldedSessions.js";
-import { scoreCallBoundary, BOUNDARY_WINDOW_SECONDS } from "./callBoundaryScore.js";
+import {
+  scoreCallBoundary,
+  speakerIdentityResolver,
+  BOUNDARY_WINDOW_SECONDS,
+} from "./callBoundaryScore.js";
 
 /** @typedef {import("./callBoundaryScore.js").BoundarySegment} BoundarySegment */
 
@@ -13,6 +17,7 @@ import { scoreCallBoundary, BOUNDARY_WINDOW_SECONDS } from "./callBoundaryScore.
  * @property {number} startsAt
  * @property {number} endsAt
  * @property {number} durationSeconds
+ * @property {number} activeSeconds
  */
 
 /**
@@ -41,13 +46,23 @@ export const SESSION_GAP_SECONDS = 30;
 export const MIN_SESSION_SEGMENTS = 20;
 export const MIN_PIECE_SECONDS = 300;
 export const MAX_PIECE_SECONDS = 4 * 60 * 60;
+export const VERY_LONG_GAP_SECONDS = 2700;
+export const VERY_LONG_GAP_WEIGHT = 2;
+
+const CONTENT_REASONS = ["farewell-cue", "opening-cue", "speaker-turnover"];
+
+export const isContentBackedBoundary = (boundary) =>
+  Boolean(boundary && Array.isArray(boundary.reasons)) &&
+  boundary.reasons.some((reason) => CONTENT_REASONS.includes(reason));
 
 const unitDivisor = (unit) => (unit === "epoch-ms" ? 1000 : 1);
 
 const stampOf = (segment) => Number(segment && segment.timestamp);
 
-const orderedByTime = (segments, indices) =>
-  indices.map((index) => segments[index]).sort((left, right) => stampOf(left) - stampOf(right));
+const orderedByTime = (segments, indices, identityOf) =>
+  indices
+    .map((index) => ({ ...segments[index], speakerIdentity: identityOf(segments[index]) }))
+    .sort((left, right) => stampOf(left) - stampOf(right));
 
 const tailWithin = (ordered, endsAt, divisor) => {
   const floor = endsAt - BOUNDARY_WINDOW_SECONDS * divisor;
@@ -75,6 +90,8 @@ const piecesFrom = (sessions, cuts, divisor) => {
       startsAt,
       endsAt,
       durationSeconds: (endsAt - startsAt) / divisor,
+      activeSeconds:
+        group.reduce((sum, session) => sum + (session.endsAt - session.startsAt), 0) / divisor,
     });
   }
   return pieces;
@@ -110,7 +127,8 @@ export const detectCallBoundaries = (segments, options = {}) => {
   }
 
   const sessions = report.sessions;
-  const ordered = sessions.map((session) => orderedByTime(list, session.indices));
+  const identityOf = speakerIdentityResolver(list);
+  const ordered = sessions.map((session) => orderedByTime(list, session.indices, identityOf));
 
   /** @type {Map<number, { gapSeconds: number, score: number, reasons: string[], gapStartsAt: number, gapEndsAt: number }>} */
   const candidates = new Map();
@@ -135,6 +153,46 @@ export const detectCallBoundaries = (segments, options = {}) => {
     }
   }
 
+  const substantial = sessions
+    .map((session, index) => (session.isFragment ? -1 : index))
+    .filter((index) => index !== -1);
+  for (let pair = 0; pair < substantial.length - 1; pair += 1) {
+    const first = substantial[pair];
+    const second = substantial[pair + 1];
+    const gap = (sessions[second].startsAt - sessions[first].endsAt) / divisor;
+    if (gap < VERY_LONG_GAP_SECONDS) continue;
+
+    let cut = first;
+    let widest = -1;
+    for (let index = first; index < second; index += 1) {
+      const raw = sessions[index + 1].startsAt - sessions[index].endsAt;
+      if (raw > widest) {
+        widest = raw;
+        cut = index;
+      }
+    }
+
+    const existing = candidates.get(cut);
+    if (existing) {
+      existing.score += VERY_LONG_GAP_WEIGHT;
+      existing.reasons = [...existing.reasons, "very-long-gap"];
+      continue;
+    }
+
+    const scored = scoreCallBoundary({
+      before: tailWithin(ordered[first], sessions[first].endsAt, divisor),
+      after: headWithin(ordered[second], sessions[second].startsAt, divisor),
+      gapSeconds: gap,
+    });
+    candidates.set(cut, {
+      gapSeconds: gap,
+      score: scored.score + VERY_LONG_GAP_WEIGHT,
+      reasons: [...scored.reasons, "very-long-gap"],
+      gapStartsAt: sessions[cut].endsAt,
+      gapEndsAt: sessions[cut + 1].startsAt,
+    });
+  }
+
   let cuts = [...candidates.keys()].sort((left, right) => left - right);
 
   for (;;) {
@@ -155,8 +213,8 @@ export const detectCallBoundaries = (segments, options = {}) => {
   const settled = piecesFrom(sessions, cuts, divisor);
   cuts = cuts.filter(
     (_, position) =>
-      settled[position].durationSeconds <= maxPieceSeconds &&
-      settled[position + 1].durationSeconds <= maxPieceSeconds
+      settled[position].activeSeconds <= maxPieceSeconds &&
+      settled[position + 1].activeSeconds <= maxPieceSeconds
   );
 
   const pieces = piecesFrom(sessions, cuts, divisor);
