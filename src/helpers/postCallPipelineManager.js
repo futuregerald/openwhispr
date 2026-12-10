@@ -351,11 +351,17 @@ class PostCallPipelineManager {
         this._broadcastNoteUpdate(noteId);
       }
     } else if (step === "title") {
+      const titleGuarded = options.onlyIfTitleGenerated === true;
+      if (titleGuarded && !this._titleStillGenerated(noteId)) {
+        this._emitStatus(noteId, "title", "skipped");
+        this._emitStatus(noteId, "pipeline", "complete");
+        return;
+      }
       const titleNames = this._captureSpeakerNames(noteId, transcript);
       const result = await this._runStep(noteId, "title", () =>
         this._generateTitle(noteId, transcript)
       );
-      if (!result.error && result.value) {
+      if (!result.error && result.value && (!titleGuarded || this._titleStillGenerated(noteId))) {
         const title = this._titleWithLandedRenames(noteId, result.value, titleNames);
         this._db.updateNote(noteId, { title });
         this._stampGeneratedTitle(noteId, title);
@@ -364,6 +370,14 @@ class PostCallPipelineManager {
     }
 
     this._emitStatus(noteId, "pipeline", "complete");
+  }
+
+  _titleStillGenerated(noteId) {
+    const note = this._db.getNote(noteId);
+    return (
+      note?.title_generated_hash != null &&
+      digestGeneratedNotes(note.title ?? "") === note.title_generated_hash
+    );
   }
 
   _hasStoredNotes(note) {

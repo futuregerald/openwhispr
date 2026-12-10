@@ -16,6 +16,7 @@ import {
   Share2,
   RotateCcw,
   RefreshCw,
+  Scissors,
 } from "lucide-react";
 import { useToast } from "../ui/useToast";
 import {
@@ -40,8 +41,10 @@ import ActionProcessingOverlay from "./ActionProcessingOverlay";
 import NoteBottomBar from "./NoteBottomBar";
 import RecorderDeck from "./RecorderDeck";
 import { overlayStillMatches } from "../../helpers/transcriptOverlay";
-import { lineSplitState } from "../../helpers/lineSplit";
+import { lineSplitState, splitFailureKey } from "../../helpers/lineSplit";
+import { splitEntryState } from "../../helpers/callSplitBannerState";
 import SplitAtLineDialog from "./SplitAtLineDialog";
+import SplitReviewSheet, { type SplitNoteCallsResult } from "./SplitReviewSheet";
 import EmbeddedChat, { type EmbeddedChatMode } from "./EmbeddedChat";
 import { useEmbeddedChat } from "../../hooks/useEmbeddedChat";
 import { normalizeDbDate } from "../../utils/dateFormatting";
@@ -126,6 +129,8 @@ interface NoteEditorProps {
   folders?: FolderItem[];
   onMoveToFolder?: (noteId: number, folderId: number) => void;
   onCreateFolderAndMove?: (noteId: number, folderName: string) => void;
+  splitRequest?: { noteId: number; nonce: number } | null;
+  onSplitRequestHandled?: () => void;
 }
 
 export default function NoteEditor({
@@ -162,6 +167,8 @@ export default function NoteEditor({
   folders,
   onMoveToFolder,
   onCreateFolderAndMove,
+  splitRequest,
+  onSplitRequestHandled,
 }: NoteEditorProps) {
   const { t } = useTranslation();
   const { toast } = useToast();
@@ -327,6 +334,48 @@ export default function NoteEditor({
     [note, displaySegments, isRecording, isPipelineBusy]
   );
   const [splitLineIndex, setSplitLineIndex] = useState<number | null>(null);
+  const [splitReviewOpen, setSplitReviewOpen] = useState(false);
+  const splitEntry = useMemo(
+    () => splitEntryState({ note, isRecording, pipeline: notePipeline }),
+    [note, isRecording, notePipeline]
+  );
+  const splitEntryReason =
+    splitEntry.kind !== "disabled"
+      ? null
+      : splitEntry.reason === "transcript-not-ready"
+        ? t("notes.callSplit.waitForTranscript")
+        : t("notes.splitAtLine.unsafe");
+  const openSplitReview = useCallback(() => {
+    if (splitEntry.kind === "enabled") {
+      setSplitReviewOpen(true);
+      return;
+    }
+    if (splitEntryReason) toast({ title: splitEntryReason });
+  }, [splitEntry.kind, splitEntryReason, toast]);
+  const handledSplitRequestRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!splitRequest || splitRequest.noteId !== note.id) return;
+    if (handledSplitRequestRef.current === splitRequest.nonce) return;
+    handledSplitRequestRef.current = splitRequest.nonce;
+    openSplitReview();
+    onSplitRequestHandled?.();
+  }, [splitRequest, note.id, openSplitReview, onSplitRequestHandled]);
+  const handleSplitFinished = useCallback(
+    (result: SplitNoteCallsResult | undefined, error?: unknown) => {
+      if (result?.success) {
+        toast({
+          title: t("notes.callSplit.done", { count: (result.childNoteIds?.length ?? 0) + 1 }),
+        });
+        return;
+      }
+      toast({
+        title: t(error ? "notes.callSplit.failedUnknown" : splitFailureKey(result?.reason)),
+        description: error instanceof Error ? error.message : undefined,
+        variant: "destructive",
+      });
+    },
+    [t, toast]
+  );
 
   const knownSpeakers = useMemo(() => {
     const seen = new Set<string>();
@@ -795,8 +844,9 @@ export default function NoteEditor({
       <div className="flex-1 min-w-0 flex flex-col">
         <CallSplitBanner
           note={note}
-          pipelineRunning={isPipelineBusy}
+          splitEntry={splitEntry}
           onVisibleChange={setHoldsSeveralCalls}
+          onOpenSplitReview={openSplitReview}
         />
         {preservedTranscriptKey && (
           <div className="mx-5 mt-3 rounded-md border border-amber-500/30 bg-amber-500/8 px-3 py-2 text-[11px] leading-relaxed text-foreground/70">
@@ -1031,6 +1081,23 @@ export default function NoteEditor({
                     ? t("notes.regenerateNotes.confirm")
                     : t("notes.regenerateNotes.label")}
                 </button>
+              )}
+              {splitEntry.kind !== "hidden" && (
+                <span
+                  className="shrink-0"
+                  title={splitEntryReason ?? t("notes.splitReview.openTitle")}
+                >
+                  <button
+                    data-action="open-split-review"
+                    className="shrink-0 h-6 flex items-center gap-1 px-1.5 rounded-md bg-foreground/4 dark:bg-white/5 text-foreground/50 dark:text-foreground/40 hover:text-foreground/70 hover:bg-foreground/8 dark:hover:text-foreground/60 dark:hover:bg-white/8 transition-colors duration-150 text-[11px] disabled:opacity-40 disabled:pointer-events-none"
+                    onClick={openSplitReview}
+                    disabled={splitEntry.kind === "disabled"}
+                    aria-label={splitEntryReason ?? t("notes.splitReview.openTitle")}
+                  >
+                    <Scissors size={11} />
+                    {t("notes.splitReview.open")}
+                  </button>
+                </span>
               )}
               {note.note_type === "meeting" &&
                 !isRecording &&
@@ -1269,6 +1336,24 @@ export default function NoteEditor({
           segments={displaySegments}
           clockMs={note.transcript_origin_ms ?? null}
           initialLineIndex={splitLineIndex}
+        />
+      )}
+      {splitReviewOpen && (
+        <SplitReviewSheet
+          open
+          onOpenChange={(next) => {
+            if (!next) setSplitReviewOpen(false);
+          }}
+          note={note}
+          displaySegments={displaySegments}
+          splitBlockedReason={
+            isPipelineBusy
+              ? "transcript-not-ready"
+              : splitEntry.kind === "disabled"
+                ? splitEntry.reason
+                : null
+          }
+          onSplitFinished={handleSplitFinished}
         />
       )}
       <MeetingTypeEditor

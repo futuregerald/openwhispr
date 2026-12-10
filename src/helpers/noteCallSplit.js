@@ -14,6 +14,8 @@ const parseSegments = (transcript) => {
   }
 };
 
+const titleOrEmpty = (title) => (typeof title === "string" ? title.trim() : "");
+
 const UTC_SQLITE_TIMESTAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 
 const isSplitChild = (note) =>
@@ -63,6 +65,7 @@ async function scanNoteCallBoundaries({ databaseManager, noteId }) {
 async function prepareChosenCuts({ databaseManager, noteId, cuts }) {
   const { chooseCuts, reportForChosenCuts } = await import("./callCuts.js");
   const { splitSafetyOf } = await import("./splitSafety.js");
+  const { timePositionOfIndex } = await import("./lineCut.js");
 
   const note = databaseManager.getNote(noteId);
   if (!note) return { refusal: "note-not-found" };
@@ -82,11 +85,21 @@ async function prepareChosenCuts({ databaseManager, noteId, cuts }) {
       .filter((key) => !chosenKeys.has(key))
   );
 
+  const titlesLatestFirst = chosen.identities
+    .map((identity) => ({
+      title: identity.title,
+      position: timePositionOfIndex(segments, identity.lineIndex),
+      lineIndex: identity.lineIndex,
+    }))
+    .sort((left, right) => right.position - left.position || right.lineIndex - left.lineIndex)
+    .map((entry) => entry.title);
+
   let attempts = 0;
   return {
     refusal: null,
     splitLimit: chosen.identities.length,
     declined,
+    childTitleFor: (round) => titlesLatestFirst[round] ?? "",
     reportFor: (current) => reportForChosenCuts(current, chosen.identities, attempts++),
   };
 }
@@ -117,11 +130,13 @@ async function splitNoteCalls({
   maxSplits = MAX_CALL_SPLITS,
   reportFor = null,
   cuts = null,
+  firstTitle = "",
 }) {
   const { detectCallBoundaries } = await import("./callBoundaries.js");
   let reportOf = reportFor ?? ((segments) => detectCallBoundaries(segments));
   let splitLimit = maxSplits;
   let declined = new Set();
+  let childTitleFor = (_round) => childTitle;
 
   if (cuts !== null && cuts !== undefined) {
     const prepared = await prepareChosenCuts({ databaseManager, noteId, cuts });
@@ -129,6 +144,7 @@ async function splitNoteCalls({
     reportOf = prepared.reportFor;
     splitLimit = prepared.splitLimit;
     declined = prepared.declined;
+    childTitleFor = prepared.childTitleFor;
   }
 
   const childNoteIds = [];
@@ -162,7 +178,7 @@ async function splitNoteCalls({
         report,
         boundaryIndex: report.boundaries.length - 1,
         onNoteCreated,
-        childTitle,
+        childTitle: childTitleFor(attempt),
         createdAtAnchorMs: createdAtAnchorMsOf(note),
       });
     } catch (err) {
@@ -189,6 +205,14 @@ async function splitNoteCalls({
     return { success: false, reason: lastRefusal, parentNoteId: noteId, childNoteIds };
   }
 
+  const { capSplitTitle } = await import("./callCuts.js");
+  const renamedParent = capSplitTitle(firstTitle);
+  const parentBefore = databaseManager.getNote(noteId);
+  if (renamedParent !== "" && parentBefore && renamedParent !== parentBefore.title) {
+    databaseManager.updateNote(noteId, { title: renamedParent });
+    if (onNoteChanged) onNoteChanged(databaseManager.getNote(noteId));
+  }
+
   const dismissedNoteIds =
     declined.size > 0
       ? await dismissCarriedSeams({
@@ -199,8 +223,6 @@ async function splitNoteCalls({
       : [];
   return { success: true, parentNoteId: noteId, childNoteIds, dismissedNoteIds };
 }
-
-const titleOrEmpty = (title) => (typeof title === "string" ? title.trim() : "");
 
 async function splitNoteAtLine({
   databaseManager,
@@ -252,4 +274,10 @@ async function splitNoteAtLine({
   return { success: true, parentNoteId: noteId, childNoteIds: [result.childNoteId] };
 }
 
-module.exports = { MAX_CALL_SPLITS, scanNoteCallBoundaries, splitNoteCalls, splitNoteAtLine };
+module.exports = {
+  MAX_CALL_SPLITS,
+  createdAtAnchorMsOf,
+  scanNoteCallBoundaries,
+  splitNoteCalls,
+  splitNoteAtLine,
+};

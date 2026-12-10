@@ -9,7 +9,9 @@ import {
   Search,
   ExternalLink,
   RefreshCw,
+  Scissors,
 } from "lucide-react";
+import { splitEntryState } from "../../helpers/callSplitBannerState";
 import { Button } from "../ui/button";
 import {
   DropdownMenu,
@@ -58,6 +60,8 @@ interface NoteListItemProps {
    */
   retryStep?: string | null;
   awaitingSplit?: boolean;
+  onSplit?: (noteId: number) => void;
+  isRecording?: boolean;
 }
 
 function stripMarkdown(text: string): string {
@@ -105,6 +109,8 @@ export default function NoteListItem({
   onRetryPipeline,
   retryStep,
   awaitingSplit = false,
+  onSplit,
+  isRecording = false,
 }: NoteListItemProps) {
   const { t } = useTranslation();
   const preview = stripMarkdown(note.content);
@@ -281,6 +287,26 @@ export default function NoteListItem({
                     )}
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
+                {onSplit &&
+                  splitEntryState({ note, isRecording, pipeline: null }).kind !== "hidden" && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        data-action="split-note"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSplit(note.id);
+                        }}
+                        className="text-xs gap-2 rounded-lg px-2.5 py-1.5 cursor-pointer focus:bg-foreground/5"
+                      >
+                        <Scissors
+                          size={12}
+                          className="text-muted-foreground/80 dark:text-muted-foreground/60"
+                        />
+                        {t("notes.splitReview.open")}
+                      </DropdownMenuItem>
+                    </>
+                  )}
                 {retryStep && onRetryPipeline && (
                   <>
                     <DropdownMenuSeparator />

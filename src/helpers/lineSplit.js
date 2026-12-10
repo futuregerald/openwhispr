@@ -16,6 +16,9 @@ const FAILURE_KEY_BY_REASON = {
   "pipeline-running": "notes.callSplit.failedPipelineRunning",
   "transcript-changed": "notes.splitAtLine.failedTranscriptChanged",
   "cut-not-found": "notes.callSplit.failedStale",
+  "too-many-parts": "notes.callSplit.failedTooManyParts",
+  "no-cuts-chosen": "notes.callSplit.failedNoCuts",
+  "duplicate-cut": "notes.splitAtLine.failedInvalidLine",
 };
 
 export function splitFailureKey(reason) {
@@ -73,7 +76,7 @@ const absoluteMsOf = (stamp, unit, clockMs) => {
 const secondsOf = (stamp, unit, zeroStamp) =>
   unit === "epoch-ms" ? (stamp - zeroStamp) / 1000 : stamp;
 
-const partOf = (piece, unit, clockMs, zeroStamp) => ({
+export const partOf = (piece, unit, clockMs, zeroStamp) => ({
   count: piece.count,
   startsAtMs: absoluteMsOf(piece.startsAt, unit, clockMs),
   endsAtMs: absoluteMsOf(piece.endsAt, unit, clockMs),
