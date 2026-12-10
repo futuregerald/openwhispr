@@ -28,7 +28,7 @@ const TRANSCRIPT = fs.readFileSync(path.join(FIXTURES, "synthetic.debrief.txt"),
 const ANSWERS = JSON.parse(fs.readFileSync(path.join(FIXTURES, "synthetic.answers.json"), "utf8"));
 
 const itemsOf = (prompt) => {
-  const body = prompt.slice(prompt.indexOf("ITEMS (transcript lines"));
+  const body = prompt.slice(prompt.search(/ITEMS F[a-z2-7]{10} \(transcript lines/));
   return [...body.matchAll(/^>> (\[\d{2,4}:\d{2}\] .*)$/gm)].map((m) => m[1]);
 };
 

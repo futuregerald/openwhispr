@@ -100,6 +100,7 @@ const isResolved = (verdict) => verdict?.kind === "yes" || verdict?.kind === "no
 async function runTodoPass({
   transcript,
   recorderLabel,
+  fenceToken,
   inferPass,
   beforeBatch = null,
   afterBatch = null,
@@ -127,7 +128,10 @@ async function runTodoPass({
     if (requestTimeoutMs != null) options.requestTimeoutMs = requestTimeoutMs;
     let text;
     try {
-      ({ text } = await inferPass(buildTodoBatchPrompt(batch, labels, recorderLabel), options));
+      ({ text } = await inferPass(
+        buildTodoBatchPrompt(batch, labels, recorderLabel, fenceToken),
+        options
+      ));
     } catch (error) {
       if (classifyInferenceError(error) === "fatal") throw error;
       stopped = error?.code || "error";
@@ -152,6 +156,8 @@ async function runTodoPass({
     });
   };
 
+  const totalFirstRoundBatches = Math.ceil(candidates.length / TODO_BATCH_SIZE);
+
   const round = async (indexes, retry) => {
     for (let start = 0; start < indexes.length; start += TODO_BATCH_SIZE) {
       if (stopped) return;
@@ -161,6 +167,16 @@ async function runTodoPass({
       }
       if (!retry) stats.batches += 1;
       await send(indexes.slice(start, start + TODO_BATCH_SIZE));
+      if (!retry && !stopped) {
+        const batchesDone = stats.batches;
+        if (
+          batchesDone < totalFirstRoundBatches &&
+          ((now() - startedAt) / batchesDone) * totalFirstRoundBatches > budgetMs
+        ) {
+          stopped = "projected";
+          return;
+        }
+      }
     }
   };
 
@@ -209,7 +225,7 @@ async function runTodoPass({
   return { rows, stats };
 }
 
-function planTodoPass(transcript, recorderLabel) {
+function planTodoPass(transcript, recorderLabel, fenceToken) {
   const candidates = buildTodoCandidates(transcript);
   const labels = todoSpeakerLabels(transcript);
   let batches = 0;
@@ -220,7 +236,8 @@ function planTodoPass(transcript, recorderLabel) {
     const prompt = buildTodoBatchPrompt(
       candidates.slice(start, start + TODO_BATCH_SIZE),
       labels,
-      recorderLabel
+      recorderLabel,
+      fenceToken
     );
     const tokens = estimatePromptTokens(prompt) + estimatePromptTokens(TODO_SYSTEM_PROMPT);
     batches += 1;

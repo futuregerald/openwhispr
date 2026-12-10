@@ -20,7 +20,41 @@ test("a chosen cut remembers the line's index as well as its stamp and text", as
 
   const chosen = chooseCuts(segments, [{ lineIndex: 4, expectedText: "same words" }]);
 
-  assert.deepEqual(chosen.identities, [{ lineIndex: 4, timestamp: 30, text: "same words" }]);
+  assert.deepEqual(chosen.identities, [
+    { lineIndex: 4, timestamp: 30, text: "same words", title: "" },
+  ]);
+});
+
+test("the same line chosen twice is refused", async () => {
+  const { chooseCuts } = await loadModule();
+
+  const chosen = chooseCuts(twin(), [
+    { lineIndex: 2, expectedText: "middle" },
+    { lineIndex: 2, expectedText: "middle" },
+  ]);
+
+  assert.deepEqual(chosen, { ok: false, reason: "duplicate-cut" });
+});
+
+test("a cut title longer than the limit is cut to it", async () => {
+  const { chooseCuts, MAX_SPLIT_TITLE_CHARS } = await loadModule();
+
+  const chosen = chooseCuts(twin(), [
+    { lineIndex: 2, expectedText: "middle", title: `  ${"x".repeat(500)}  ` },
+  ]);
+
+  assert.equal(MAX_SPLIT_TITLE_CHARS, 200);
+  assert.equal(chosen.identities[0].title, "x".repeat(200));
+});
+
+test("a chosen cut carries its title, trimmed, into its identity", async () => {
+  const { chooseCuts } = await loadModule();
+
+  const chosen = chooseCuts(twin(), [
+    { lineIndex: 2, expectedText: "middle", title: "  Hiring sync " },
+  ]);
+
+  assert.equal(chosen.identities[0].title, "Hiring sync");
 });
 
 test("two lines with the same stamp and text are told apart by the chosen index", async () => {

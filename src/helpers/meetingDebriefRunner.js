@@ -30,6 +30,7 @@ const {
 } = require("./inferencePassGuards");
 const { classifyInferenceError } = require("./inferenceErrorClass");
 const { verifyDebriefSection } = require("./meetingDebriefVerify");
+const { createFenceToken, redactLabel, redactUntrusted } = require("./promptFence.js");
 const { isEnglishTranscript } = require("./todoPassPrompts");
 const {
   runTodoPass,
@@ -37,7 +38,6 @@ const {
   todoPassTiming,
   emptyTodoStats,
   renderCommitmentsBody,
-  renderCommitmentsAnalysis,
   restoreRowsRecorder,
   TODO_MAX_BUDGET_MS,
 } = require("./todoPass");
@@ -55,7 +55,11 @@ const TOPICS_SECTION = "topics";
 const GAPS_SECTION = "gaps";
 const EMPTY_SECTION_BODY = "NONE";
 const COMMITMENTS_SECTION = "commitments";
-const COMMITMENT_PROBE = "p_commit";
+const COMMITMENTS_HEADING = SECTIONS.find(
+  (section) => section.name === COMMITMENTS_SECTION
+).heading;
+const ABORTED_CODE = "LOCAL_INFERENCE_ABORTED";
+const SECTION_ORDER = SECTIONS.map((section) => section.name);
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -88,11 +92,19 @@ const instructionFor = (section, meetingTypeTemplate, kind) => {
   return section.instruction;
 };
 
+function commitmentsInsertIndex(written) {
+  const rank = SECTION_ORDER.indexOf(COMMITMENTS_SECTION);
+  const next = written.findIndex((held) => SECTION_ORDER.indexOf(held.name) > rank);
+  return next === -1 ? written.length : next;
+}
+
 function passFallbackReason(stats) {
   if (stats.candidates === 0) return null;
+  if (stats.truncatedReason === "projected") return "no-room";
   if (stats.judged === 0) return "failed";
   if (stats.truncated) return "truncated";
   if (stats.unjudged > 0) return "unjudged";
+  if (stats.yes === 0) return "no-yes";
   return null;
 }
 
@@ -114,41 +126,37 @@ async function runMeetingDebrief({
   todoRequestTimeoutMs = null,
   overallCapMs = null,
   now = () => Date.now(),
+  fenceToken = createFenceToken(),
+  fenceWording = undefined,
 }) {
   const startedAt = now();
-  const segments = prepared ? prepared.segments : plainSegments;
+  const segments = (prepared ? prepared.segments : plainSegments).map((segment) => ({
+    ...segment,
+    label: redactLabel(segment?.label, fenceToken),
+  }));
   const restoreTo = prepared ? prepared.restoreTo : plainRestoreTo;
-  const transcript = renderDebriefTranscript(segments);
-  if (!transcript) throw runnerError("Nothing to process", "LOCAL_CONTEXT_EXCEEDED");
+  const rendered = renderDebriefTranscript(segments);
+  if (!rendered) throw runnerError("Nothing to process", "LOCAL_CONTEXT_EXCEEDED");
+  const transcript = redactUntrusted(rendered, fenceToken);
+  const fence = { token: fenceToken, wording: fenceWording };
 
   const recorderLabel = resolveRecorderLabel(segments);
-  const systemPrompt = debriefSystemPrompt(recorderLabel, userContextBlock);
+  const systemPrompt = debriefSystemPrompt(recorderLabel, userContextBlock, fenceToken);
   const isEnglish = isEnglishTranscript(transcript);
-  const todoPlan = isEnglish ? planTodoPass(transcript, recorderLabel) : null;
-  const todoTiming = todoPlan ? todoPassTiming(todoPlan) : null;
+  const todoPlan = isEnglish ? planTodoPass(transcript, recorderLabel, fenceToken) : null;
+  const hasTodoCandidates = Boolean(todoPlan) && todoPlan.candidates > 0;
+  const todoTiming = hasTodoCandidates ? todoPassTiming(todoPlan) : null;
   const oneBatchMs = todoRequestTimeoutMs ?? todoTiming?.requestTimeoutMs ?? null;
-  const roomForPassMs =
-    overallCapMs == null || oneBatchMs == null
-      ? Infinity
-      : overallCapMs -
-        (now() - startedAt) -
-        deadlineMs -
-        (SLOW_ATTEMPTS * oneBatchMs + BACKOFF_MS[0]);
-  const passBudgetMs = Math.min(todoBudgetMs, roomForPassMs);
-  const plannedPassMs = todoTiming ? Math.min(todoTiming.budgetMs, todoBudgetMs) : 0;
-  const noRoomForPass =
-    Boolean(todoPlan) && todoPlan.candidates > 0 && passBudgetMs < plannedPassMs;
-  const runsTodoPass = isEnglish && !noRoomForPass;
-  let totalPasses = 1 + PROBES.length + SECTIONS.length + (runsTodoPass ? todoPlan.batches - 2 : 0);
+  const totalPasses =
+    1 + PROBES.length + SECTIONS.length + (hasTodoCandidates ? todoPlan.batches : 0);
   let donePasses = 0;
   let calls = 0;
-  let debriefStartedAt = startedAt;
 
   const beforePass = (phase) => {
     throwIfAborted(signal);
     throwIfPastDeadline({
       now,
-      startedAt: debriefStartedAt,
+      startedAt,
       deadlineMs,
       currentPass: donePasses,
       totalPasses,
@@ -168,40 +176,54 @@ async function runMeetingDebrief({
     return runPass({ infer, prompt, options, sleep, signal });
   };
 
-  let todo = null;
-  let todoRows = [];
-  let commitmentsFromPass = false;
-  if (noRoomForPass) {
-    todo = { rows: [], stats: emptyTodoStats(todoPlan.candidates) };
-    todo.stats.unjudged = todoPlan.candidates;
-    todo.stats.fallbackReason = "no-room";
-  } else if (runsTodoPass) {
-    todo = await runTodoPass({
-      transcript,
-      recorderLabel,
-      inferPass,
-      now,
-      budgetMs: passBudgetMs,
-      requestTimeoutMs: oneBatchMs,
-      beforeBatch: () => {
-        throwIfAborted(signal);
-        onProgress?.({ phase: "todo", done: donePasses, total: totalPasses });
-      },
-      afterBatch: () => {
-        donePasses += 1;
-      },
-    });
-    todo.stats.fallbackReason = passFallbackReason(todo.stats);
-    commitmentsFromPass = todo.stats.fallbackReason === null;
-    if (!commitmentsFromPass) totalPasses += 2;
-    todoRows = todo.rows;
-    debriefStartedAt = now();
+  async function runTrailingTodoPass() {
+    const stats = emptyTodoStats(todoPlan.candidates);
+    if (!hasTodoCandidates) {
+      stats.fallbackReason = "no-candidates";
+      return { rows: [], stats };
+    }
+    const roomMs =
+      overallCapMs == null || oneBatchMs == null
+        ? Infinity
+        : overallCapMs - (now() - startedAt) - (SLOW_ATTEMPTS * oneBatchMs + BACKOFF_MS[0]);
+    if (Math.min(todoBudgetMs, roomMs) <= 0) {
+      stats.unjudged = todoPlan.candidates;
+      stats.fallbackReason = "no-room";
+      return { rows: [], stats };
+    }
+    let outcome;
+    try {
+      outcome = await runTodoPass({
+        transcript,
+        recorderLabel,
+        fenceToken,
+        inferPass,
+        now,
+        budgetMs: Math.min(todoBudgetMs, roomMs),
+        requestTimeoutMs: oneBatchMs,
+        beforeBatch: () => {
+          throwIfAborted(signal);
+          onProgress?.({ phase: "todo", done: donePasses, total: totalPasses });
+        },
+        afterBatch: () => {
+          donePasses += 1;
+        },
+      });
+    } catch (error) {
+      if (error?.code === ABORTED_CODE) throw error;
+      stats.unjudged = todoPlan.candidates;
+      stats.fallbackReason = `error:${error?.code || "unknown"}`;
+      stats.errorMessage = String(error?.message ?? "").slice(0, 200);
+      return { rows: [], stats };
+    }
+    outcome.stats.fallbackReason = passFallbackReason(outcome.stats);
+    return outcome;
   }
 
   beforePass("kind");
   let kind = UNCLASSIFIED_KIND;
   try {
-    const { text } = await inferPass(buildKindPrompt(transcript, recorderLabel), {
+    const { text } = await inferPass(buildKindPrompt(transcript, recorderLabel, fence), {
       systemPrompt,
       maxTokens: KIND_MAX_TOKENS,
       temperature: KIND_TEMPERATURE,
@@ -214,17 +236,12 @@ async function runMeetingDebrief({
   donePasses += 1;
 
   const answers = {};
-  if (commitmentsFromPass) {
-    const analysisText = renderCommitmentsAnalysis(todoRows);
-    if (analysisText) answers[COMMITMENT_PROBE] = analysisText;
-  }
   let failedProbes = 0;
   for (const probe of PROBES) {
-    if (commitmentsFromPass && probe.name === COMMITMENT_PROBE) continue;
     if (appliesToKind(probe.when, kind)) {
       beforePass("probing");
       const { text } = await inferPass(
-        buildProbePrompt(transcript, probe.instruction, recorderLabel, probe.bullets),
+        buildProbePrompt(transcript, probe.instruction, recorderLabel, probe.bullets, fence),
         { systemPrompt, maxTokens: probe.maxTokens, temperature: probe.temperature }
       );
       if (text == null) failedProbes += 1;
@@ -248,16 +265,6 @@ async function runMeetingDebrief({
   let unrestoredRecorderLabels = 0;
 
   for (const section of SECTIONS) {
-    if (commitmentsFromPass && section.name === COMMITMENTS_SECTION) {
-      const rows = restoreTo ? restoreRowsRecorder(todoRows, recorderLabel, restoreTo) : todoRows;
-      written.push({
-        name: section.name,
-        heading: section.heading,
-        body: renderCommitmentsBody(rows),
-        fromTodoPass: true,
-      });
-      continue;
-    }
     if (appliesToKind(section.when, kind)) {
       beforePass("writing");
       const { text } = await inferPass(
@@ -265,7 +272,8 @@ async function runMeetingDebrief({
           transcript,
           analysis,
           instructionFor(section, meetingTypeTemplate, kind),
-          recorderLabel
+          recorderLabel,
+          fence
         ),
         { systemPrompt, maxTokens: section.maxTokens, temperature: section.temperature }
       );
@@ -300,16 +308,31 @@ async function runMeetingDebrief({
     donePasses += 1;
   }
 
-  if (written.every((section) => section.fromTodoPass)) {
-    // Deliberately not LOCAL_MULTIPASS_FAILED, which the caller propagates. This
-    // line is only reachable when every section failed GENUINELY -- a broken
-    // server exhausts its retries inside runPass and throws from the first
-    // section, never arriving here. A genuine failure is the caller's signal to
-    // fall back, so the user still gets notes from the chunked path instead of an
-    // error and nothing.
+  if (written.every((section) => section.name === COMMITMENTS_SECTION)) {
     throw runnerError("Every section of the meeting debrief failed", "LOCAL_DEBRIEF_UNUSABLE", {
       skipped,
     });
+  }
+
+  let todo = null;
+  let commitmentsFromPass = false;
+  if (isEnglish) {
+    todo = await runTrailingTodoPass();
+    throwIfAborted(signal);
+    commitmentsFromPass = todo.stats.fallbackReason === null;
+  }
+  if (commitmentsFromPass) {
+    const rows = restoreRowsRecorder(todo.rows, recorderLabel, restoreTo);
+    const section = {
+      name: COMMITMENTS_SECTION,
+      heading: COMMITMENTS_HEADING,
+      body: renderCommitmentsBody(rows),
+    };
+    const at = written.findIndex((held) => held.name === COMMITMENTS_SECTION);
+    if (at !== -1) written[at] = section;
+    else written.splice(commitmentsInsertIndex(written), 0, section);
+    const skippedAt = skipped.indexOf(COMMITMENTS_SECTION);
+    if (skippedAt !== -1) skipped.splice(skippedAt, 1);
   }
 
   const consolidated = consolidateActionItems(written, {

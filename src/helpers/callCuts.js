@@ -2,6 +2,10 @@ import { detectCallBoundaries, isContentBackedBoundary } from "./callBoundaries.
 import { cutReportAt, firstLineInTime, timePositionOfIndex } from "./lineCut.js";
 
 export const MAX_CHOSEN_CUTS = 16;
+export const MAX_SPLIT_TITLE_CHARS = 200;
+
+export const capSplitTitle = (value) =>
+  typeof value === "string" ? value.trim().slice(0, MAX_SPLIT_TITLE_CHARS).trim() : "";
 
 const absoluteMsOf = (stamp, unit, clockMs) => {
   if (unit === "epoch-ms") return stamp;
@@ -35,16 +39,24 @@ export function chooseCuts(segments, cuts) {
   if (cuts.length > MAX_CHOSEN_CUTS) return { ok: false, reason: "too-many-parts" };
 
   const identities = [];
+  const seen = new Set();
   for (const cut of cuts) {
     const line = Number.isInteger(cut?.lineIndex) ? segments[cut.lineIndex] : null;
     if (!line) return { ok: false, reason: "invalid-line" };
+    if (seen.has(cut.lineIndex)) return { ok: false, reason: "duplicate-cut" };
+    seen.add(cut.lineIndex);
     if (typeof cut.expectedText === "string" && line.text !== cut.expectedText) {
       return { ok: false, reason: "transcript-changed" };
     }
     if (timePositionOfIndex(segments, cut.lineIndex) < 1) {
       return { ok: false, reason: "invalid-line" };
     }
-    identities.push({ lineIndex: cut.lineIndex, timestamp: line.timestamp, text: line.text });
+    identities.push({
+      lineIndex: cut.lineIndex,
+      timestamp: line.timestamp,
+      text: line.text,
+      title: capSplitTitle(cut.title),
+    });
   }
   return { ok: true, identities };
 }
