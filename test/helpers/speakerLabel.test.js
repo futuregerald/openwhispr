@@ -19,8 +19,8 @@ test("a mapping equal to the localised You (any case, padded) is the recorder", 
 });
 
 test("a real speakerName is a name", () => {
-  const seg = { speaker: "speaker_1", speakerName: "Alain", speakerIsPlaceholder: false };
-  assert.deepEqual(resolveSpeakerLabel(seg, {}, YOU), { label: "Alain", kind: "name" });
+  const seg = { speaker: "speaker_1", speakerName: "Anselm", speakerIsPlaceholder: false };
+  assert.deepEqual(resolveSpeakerLabel(seg, {}, YOU), { label: "Anselm", kind: "name" });
 });
 
 test("a placeholder-flagged speakerName falls through to the numbered placeholder", () => {

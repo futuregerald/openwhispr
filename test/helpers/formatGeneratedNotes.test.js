@@ -198,7 +198,7 @@ test("## Commitments is canonical: a Topics ### Action Items copy never wins", (
     "",
     "## Commitments",
     "- [ ] **Speaker 4:** draw up and post the seed swap ticket [10:23] — High",
-    "- [ ] **Alain:** review the data structure [13:59] — Medium",
+    "- [ ] **Anselm:** review the data structure [13:59] — Medium",
   ].join("\n");
   const output = normaliseGeneratedNotes(input);
   assert.equal(
@@ -206,7 +206,7 @@ test("## Commitments is canonical: a Topics ### Action Items copy never wins", (
     [
       "## Commitments",
       "- [ ] **Speaker 4:** draw up and post the seed swap ticket [10:23] — High",
-      "- [ ] **Alain:** review the data structure [13:59] — Medium",
+      "- [ ] **Anselm:** review the data structure [13:59] — Medium",
       "- [ ] Speaker 4 to draw up and post the seed swap ticket",
     ].join("\n"),
     "a near copy is not provably a copy, so it is kept, in Commitments"

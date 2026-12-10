@@ -30,7 +30,7 @@ test("parses the bare and the editor-escaped forms, and rejects non-items", () =
 
 test("an owner is only read from a bold prefix", () => {
   assert.equal(parseChecklistItem("- [ ] Speaker 2 to review the data").owner, null);
-  assert.equal(parseChecklistItem("- [ ] **Alain**: review it").owner, "alain");
+  assert.equal(parseChecklistItem("- [ ] **Anselm**: review it").owner, "anselm");
 });
 
 test("jaccard is over token sets", () => {
@@ -41,7 +41,7 @@ test("jaccard is over token sets", () => {
 
 test("two stated, different owners are never duplicates, whatever the text", () => {
   const text = "review the data structure Odile sent over and report back to the whole team";
-  const a = parseChecklistItem(`- [ ] **Alain:** ${text}`);
+  const a = parseChecklistItem(`- [ ] **Anselm:** ${text}`);
   const b = parseChecklistItem(`- [ ] **Tess:** ${text}`);
   assert.equal(isDuplicateItem(a, b), false);
 });
@@ -53,8 +53,8 @@ test("identical text is a duplicate even when only one side names an owner", () 
 });
 
 test("a shared owner and citation do not lower the bar", () => {
-  const a = parseChecklistItem("- [ ] **Alain:** review the data structure from Odile [13:59]");
-  const b = parseChecklistItem("- [ ] **Alain:** review the data structure [13:59] by Thursday");
+  const a = parseChecklistItem("- [ ] **Anselm:** review the data structure from Odile [13:59]");
+  const b = parseChecklistItem("- [ ] **Anselm:** review the data structure [13:59] by Thursday");
   assert.equal(isDuplicateItem(a, b), false);
 });
 
@@ -117,7 +117,7 @@ test("cross-section matching treats the same owner at the same stamp as one comm
 test("cross-section matching keeps apart different owners, different actions and different names", () => {
   const owner = item("- [ ] **Dana:** send the pricing deck [12:04]");
   assert.equal(
-    isCrossSectionDuplicate(owner, item("- [ ] **Alain:** send the pricing deck [12:04]")),
+    isCrossSectionDuplicate(owner, item("- [ ] **Anselm:** send the pricing deck [12:04]")),
     false
   );
   assert.equal(

@@ -123,11 +123,11 @@ test("the regeneration channel and the auto-regenerate toggle channel are gone",
 test("a UI rename renames the notes and broadcasts the renamed note", async () => {
   const { handlers, databaseManager, broadcasts } = setup();
   const id = seedNote(databaseManager);
-  handlers._setSpeakerMapping(id, "speaker_1", "Alain", null, null);
+  handlers._setSpeakerMapping(id, "speaker_1", "Anselm", null, null);
   await settle();
-  assert.equal(stored(databaseManager, id).enhanced_content, "Alain agreed.");
+  assert.equal(stored(databaseManager, id).enhanced_content, "Anselm agreed.");
   const announced = broadcasts.filter((b) => b.channel === "note-updated" && b.payload.id === id);
-  assert.ok(announced.some((b) => b.payload.enhanced_content === "Alain agreed."));
+  assert.ok(announced.some((b) => b.payload.enhanced_content === "Anselm agreed."));
   assert.equal(handlers.notesRegenerationScheduler.schedule === undefined, false);
 });
 
@@ -136,30 +136,30 @@ test("a rename schedules no regeneration", async () => {
   const scheduled = [];
   handlers.notesRegenerationScheduler.schedule = (noteId) => scheduled.push(noteId);
   const id = seedNote(databaseManager);
-  handlers._setSpeakerMapping(id, "speaker_1", "Alain", null, null);
+  handlers._setSpeakerMapping(id, "speaker_1", "Anselm", null, null);
   await settle();
   assert.deepEqual(scheduled, []);
 });
 
 test("a profile merge updates the notes and MCP's note body shows the merged name", async () => {
   const { databaseManager } = setup();
-  const a = seedNote(databaseManager, { enhanced: "Jorge Mercer said." });
+  const a = seedNote(databaseManager, { enhanced: "Joaquin Mercer said." });
   const b = seedNote(databaseManager, { enhanced: "J. Mercer said." });
   const embedding = Buffer.from(new Float32Array([1, 0, 0]).buffer);
-  const winner = databaseManager.upsertSpeakerProfile("Jorge Mercer", null, embedding);
+  const winner = databaseManager.upsertSpeakerProfile("Joaquin Mercer", null, embedding);
   const loser = databaseManager.upsertSpeakerProfile("J. Mercer", null, embedding);
-  databaseManager.setSpeakerMapping(a, "speaker_0", winner.id, "Jorge Mercer", {
+  databaseManager.setSpeakerMapping(a, "speaker_0", winner.id, "Joaquin Mercer", {
     origin: "manual",
   });
   databaseManager.setSpeakerMapping(b, "speaker_0", loser.id, "J. Mercer", { origin: "manual" });
   await settle();
   databaseManager.mergeSpeakerProfiles(winner, loser);
   await settle();
-  assert.equal(stored(databaseManager, b).enhanced_content, "Jorge Mercer said.");
+  assert.equal(stored(databaseManager, b).enhanced_content, "Joaquin Mercer said.");
   databaseManager.db.prepare("UPDATE notes SET enhanced_content = '' WHERE id = ?").run(b);
   databaseManager._drainDirtyTranscriptNotes(10);
   const body = resolveNoteBody(databaseManager.db, stored(databaseManager, b));
-  assert.match(body.body, /Jorge Mercer/);
+  assert.match(body.body, /Joaquin Mercer/);
   assert.doesNotMatch(body.body, /J\. Mercer/);
 });
 
@@ -201,19 +201,19 @@ test("a stale save from before a rename is rebased through db-update-note", asyn
   const { handlers, databaseManager } = setup();
   const id = seedNote(databaseManager, { enhanced: "Speaker 2 agreed." });
   const baseDigest = digestGeneratedNotes("Speaker 2 agreed.");
-  handlers._setSpeakerMapping(id, "speaker_1", "Alain", null, null);
+  handlers._setSpeakerMapping(id, "speaker_1", "Anselm", null, null);
   await settle();
   const result = await invoke("db-update-note", id, {
     enhanced_content: "Speaker 2 agreed. Speaker 2 will follow up.",
     enhanced_base_digest: baseDigest,
   });
-  assert.equal(result.note.enhanced_content, "Alain agreed. Alain will follow up.");
+  assert.equal(result.note.enhanced_content, "Anselm agreed. Anselm will follow up.");
 });
 
 test("a save based on the current content is written exactly as sent", async () => {
   const { handlers, databaseManager } = setup();
   const id = seedNote(databaseManager, { enhanced: "Speaker 2 agreed." });
-  handlers._setSpeakerMapping(id, "speaker_1", "Alain", null, null);
+  handlers._setSpeakerMapping(id, "speaker_1", "Anselm", null, null);
   await settle();
   const current = stored(databaseManager, id).enhanced_content;
   const result = await invoke("db-update-note", id, {
@@ -226,12 +226,12 @@ test("a save based on the current content is written exactly as sent", async () 
 test("the startup pass renames a note whose rename was never synced", async () => {
   const { handlers, databaseManager } = setup();
   const id = seedNote(databaseManager, { enhanced: "Speaker 2 agreed." });
-  databaseManager.setSpeakerMapping(id, "speaker_1", null, "Alain", { origin: "manual" });
+  databaseManager.setSpeakerMapping(id, "speaker_1", null, "Anselm", { origin: "manual" });
   handlers.noteSpeakerNameSync._pending.clear();
   assert.equal(stored(databaseManager, id).enhanced_content, "Speaker 2 agreed.");
   handlers.noteSpeakerNameSync.runStartupPass();
   await settle();
-  assert.equal(stored(databaseManager, id).enhanced_content, "Alain agreed.");
+  assert.equal(stored(databaseManager, id).enhanced_content, "Anselm agreed.");
 });
 
 test("the pipeline is handed the same sync service the database listener feeds", () => {
@@ -244,7 +244,7 @@ test("a fresh save drops the remembered bases, so an older base is no longer reb
   const { handlers, databaseManager } = setup();
   const id = seedNote(databaseManager, { enhanced: "Speaker 2 agreed." });
   const oldBase = digestGeneratedNotes("Speaker 2 agreed.");
-  handlers._setSpeakerMapping(id, "speaker_1", "Alain", null, null);
+  handlers._setSpeakerMapping(id, "speaker_1", "Anselm", null, null);
   await settle();
   const current = stored(databaseManager, id).enhanced_content;
   await invoke("db-update-note", id, {
@@ -262,7 +262,7 @@ test("an action's generated title and content both carry a rename that landed mi
   const { handlers, databaseManager } = setup();
   const id = seedNote(databaseManager, { enhanced: "Speaker 2 agreed." });
   const baseDigest = digestGeneratedNotes("Speaker 2 agreed.");
-  handlers._setSpeakerMapping(id, "speaker_1", "Alain", null, null);
+  handlers._setSpeakerMapping(id, "speaker_1", "Anselm", null, null);
   await settle();
   const result = await invoke("db-update-note", id, {
     enhanced_content: "Speaker 2 will follow up.",
@@ -270,33 +270,33 @@ test("an action's generated title and content both carry a rename that landed mi
     title_generated: true,
     enhanced_base_digest: baseDigest,
   });
-  assert.equal(result.note.enhanced_content, "Alain will follow up.");
-  assert.equal(result.note.title, "Alain follow-up");
+  assert.equal(result.note.enhanced_content, "Anselm will follow up.");
+  assert.equal(result.note.title, "Anselm follow-up");
   assert.equal(
     stored(databaseManager, id).title_generated_hash,
-    digestGeneratedNotes("Alain follow-up")
+    digestGeneratedNotes("Anselm follow-up")
   );
 });
 
 test("a generated title is renamed even when the action sent no base digest", async () => {
   const { handlers, databaseManager } = setup();
   const id = seedNote(databaseManager, { enhanced: "Speaker 2 agreed." });
-  handlers._setSpeakerMapping(id, "speaker_1", "Alain", null, null);
+  handlers._setSpeakerMapping(id, "speaker_1", "Anselm", null, null);
   await settle();
   const result = await invoke("db-update-note", id, {
     enhanced_content: "Speaker 2 will follow up.",
     title: "Speaker 2 follow-up",
     title_generated: true,
   });
-  assert.equal(result.note.title, "Alain follow-up");
-  assert.equal(result.note.enhanced_content, "Alain will follow up.");
+  assert.equal(result.note.title, "Anselm follow-up");
+  assert.equal(result.note.enhanced_content, "Anselm will follow up.");
 });
 
 test("a title typed by the user is never rewritten", async () => {
   const { handlers, databaseManager } = setup();
   const id = seedNote(databaseManager, { enhanced: "Speaker 2 agreed." });
   const baseDigest = digestGeneratedNotes("Speaker 2 agreed.");
-  handlers._setSpeakerMapping(id, "speaker_1", "Alain", null, null);
+  handlers._setSpeakerMapping(id, "speaker_1", "Anselm", null, null);
   await settle();
   const result = await invoke("db-update-note", id, {
     enhanced_content: "Speaker 2 will follow up.",

@@ -454,8 +454,8 @@ test("with no user context the system prompt is byte-identical to the fixture", 
 });
 
 test("a user context is carried in the system prompt, not the transcript block", () => {
-  assert.match(debriefSystemPrompt("You", "\n\nMolly is the PM."), /Molly is the PM\./);
-  assert.ok(!buildSectionPrompt("t", "a", "i", "You").includes("Molly is the PM."));
+  assert.match(debriefSystemPrompt("You", "\n\nMirela is the PM."), /Mirela is the PM\./);
+  assert.ok(!buildSectionPrompt("t", "a", "i", "You").includes("Mirela is the PM."));
 });
 
 test("a speaker cannot forge the user context block", () => {

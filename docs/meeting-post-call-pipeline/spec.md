@@ -43,7 +43,7 @@ User-defined meeting categories with optional note templates. Every template inc
 6. As a meeting host, I want the app to detect if a background model crashes and surface the error, so that failures don't go unnoticed.
 7. As a meeting host, I want model-invoking actions to queue up and run one at a time, so that system resources are managed and the app stays responsive.
 8. As a meeting host, I want to see all detected speakers in a panel after the call, so that I know how many people were identified and who said what.
-9. As a meeting host, I want to rename speakers in the panel (e.g., "Speaker 2" to "Molly"), so that the transcript is readable and attributable.
+9. As a meeting host, I want to rename speakers in the panel (e.g., "Speaker 2" to "Mirela"), so that the transcript is readable and attributable.
 10. As a meeting host, I want to merge two speakers that the system incorrectly split, so that one person isn't shown as two.
 11. As a meeting host, I want to click a speaker to filter the transcript to only their segments, so that I can find what a specific person said.
 12. As a meeting host, I want the speaker panel to show segment count and talk-time percentage per speaker, so that I can see participation balance.

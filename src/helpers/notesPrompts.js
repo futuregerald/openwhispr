@@ -81,7 +81,7 @@ const TITLE_PROMPT = `Generate a concise 3-8 word title for this meeting. Return
 
 You are given a participant roster and excerpts from the beginning, middle and end of the meeting. Use all of it. The opening minutes are usually greetings, logistics and audio checks, and almost never describe what the meeting was actually for.
 
-When the meeting is between two people, name the other person — "1:1 with Mike" beats "Discussion About Projects". Never present a "Speaker N" label and a name as one identity, and never put a bare "Speaker N" in a title; if nobody is identified by name, describe the subject instead.`;
+When the meeting is between two people, name the other person — "1:1 with Milo" beats "Discussion About Projects". Never present a "Speaker N" label and a name as one identity, and never put a bare "Speaker N" in a title; if nobody is identified by name, describe the subject instead.`;
 
 const TEMPLATE_SENTINEL = "\u0000template\u0000";
 const NAME_SENTINEL = "\u0000name\u0000";

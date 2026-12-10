@@ -85,17 +85,17 @@ test("a rendered transcript is the body when nothing else is written", () => {
   const dbm = createDb();
   const note = makeNote(dbm, {
     transcript: JSON.stringify([
-      { text: "morning all", timestamp: 0, speaker: "speaker_0", speakerName: "Jorge" },
-      { text: "shall we start", timestamp: 30, speaker: "speaker_1", speakerName: "Molly" },
+      { text: "morning all", timestamp: 0, speaker: "speaker_0", speakerName: "Joaquin" },
+      { text: "shall we start", timestamp: 30, speaker: "speaker_1", speakerName: "Mirela" },
     ]),
   });
 
   const body = resolveNoteBody(dbm.db, note);
 
   assert.equal(body.body_kind, "transcript");
-  assert.match(body.body, /Jorge/);
+  assert.match(body.body, /Joaquin/);
   assert.match(body.body, /morning all/);
-  assert.match(body.body, /Molly/);
+  assert.match(body.body, /Mirela/);
 });
 
 test("a note with none of the three layers reports empty rather than a blank enhanced body", () => {
@@ -150,12 +150,12 @@ test("epoch-millisecond transcripts render sane hours, not five-digit ones", () 
   const origin = 1758500000000;
   const note = makeNote(dbm, {
     transcript: JSON.stringify([
-      { text: "first thing", timestamp: origin + 5000, speaker: "speaker_0", speakerName: "Jorge" },
+      { text: "first thing", timestamp: origin + 5000, speaker: "speaker_0", speakerName: "Joaquin" },
       {
         text: "much later",
         timestamp: origin + 3700000,
         speaker: "speaker_0",
-        speakerName: "Jorge",
+        speakerName: "Joaquin",
       },
     ]),
     transcript_origin_ms: origin,
@@ -175,18 +175,18 @@ test("segments merge by speaker rather than emitting one block per utterance", (
   const dbm = createDb();
   const note = makeNote(dbm, {
     transcript: JSON.stringify([
-      { text: "one", timestamp: 0, speaker: "speaker_0", speakerName: "Jorge" },
-      { text: "two", timestamp: 1, speaker: "speaker_0", speakerName: "Jorge" },
-      { text: "three", timestamp: 40, speaker: "speaker_1", speakerName: "Molly" },
+      { text: "one", timestamp: 0, speaker: "speaker_0", speakerName: "Joaquin" },
+      { text: "two", timestamp: 1, speaker: "speaker_0", speakerName: "Joaquin" },
+      { text: "three", timestamp: 40, speaker: "speaker_1", speakerName: "Mirela" },
     ]),
   });
 
   const body = resolveNoteBody(dbm.db, note);
 
   assert.equal(
-    (body.body.match(/\*\*Jorge\*\*/g) || []).length,
+    (body.body.match(/\*\*Joaquin\*\*/g) || []).length,
     1,
-    "two consecutive Jorge segments a second apart are one block"
+    "two consecutive Joaquin segments a second apart are one block"
   );
   assert.match(body.body, /one two/);
 });
@@ -195,7 +195,7 @@ test("a segment with no usable timestamp renders without one rather than as 00:0
   const dbm = createDb();
   const note = makeNote(dbm, {
     transcript: JSON.stringify([
-      { text: "clockless remark", speaker: "speaker_0", speakerName: "Jorge" },
+      { text: "clockless remark", speaker: "speaker_0", speakerName: "Joaquin" },
     ]),
   });
 
@@ -209,10 +209,10 @@ test("a clockless segment does not drag the block before it back to the start", 
   const dbm = createDb();
   const note = makeNote(dbm, {
     transcript: JSON.stringify([
-      { text: "opening remark", timestamp: 0, speaker: "speaker_0", speakerName: "Jorge" },
-      { text: "much later point", timestamp: 600, speaker: "speaker_0", speakerName: "Jorge" },
-      { text: "no clock on this one", speaker: "speaker_0", speakerName: "Jorge" },
-      { text: "twenty minutes in", timestamp: 1200, speaker: "speaker_0", speakerName: "Jorge" },
+      { text: "opening remark", timestamp: 0, speaker: "speaker_0", speakerName: "Joaquin" },
+      { text: "much later point", timestamp: 600, speaker: "speaker_0", speakerName: "Joaquin" },
+      { text: "no clock on this one", speaker: "speaker_0", speakerName: "Joaquin" },
+      { text: "twenty minutes in", timestamp: 1200, speaker: "speaker_0", speakerName: "Joaquin" },
     ]),
   });
 
@@ -231,8 +231,8 @@ test("epoch timestamps with no recorded origin render without a fabricated time"
   const dbm = createDb();
   const note = makeNote(dbm, {
     transcript: JSON.stringify([
-      { text: "first", timestamp: 1758500000000, speaker: "speaker_0", speakerName: "Jorge" },
-      { text: "second", timestamp: 1758500600000, speaker: "speaker_1", speakerName: "Molly" },
+      { text: "first", timestamp: 1758500000000, speaker: "speaker_0", speakerName: "Joaquin" },
+      { text: "second", timestamp: 1758500600000, speaker: "speaker_1", speakerName: "Mirela" },
     ]),
   });
 
@@ -256,7 +256,7 @@ test("unmapped speakers are reported so an agent can suggest renaming them", () 
   });
   const mapped = makeNote(dbm, {
     transcript: JSON.stringify([
-      { text: "I am known", timestamp: 0, speaker: "speaker_0", speakerName: "Jorge" },
+      { text: "I am known", timestamp: 0, speaker: "speaker_0", speakerName: "Joaquin" },
     ]),
   });
 
@@ -281,7 +281,7 @@ test("a note whose segments are not indexed yet still renders from its transcrip
     dbm,
     {
       transcript: JSON.stringify([
-        { text: "not yet indexed", timestamp: 0, speaker: "speaker_0", speakerName: "Jorge" },
+        { text: "not yet indexed", timestamp: 0, speaker: "speaker_0", speakerName: "Joaquin" },
       ]),
     },
     { index: false }
@@ -304,11 +304,11 @@ test("a speaker mapping supplies the label for a placeholder cluster", () => {
       { text: "mapped speech", timestamp: 0, speaker: "speaker_1", speakerIsPlaceholder: true },
     ]),
   });
-  dbm.setSpeakerMapping(note.id, "speaker_1", null, "Jorge", { origin: "manual" });
+  dbm.setSpeakerMapping(note.id, "speaker_1", null, "Joaquin", { origin: "manual" });
   reshredNote(dbm.db, note.id);
 
   const body = resolveNoteBody(dbm.db, dbm.getNote(note.id));
 
-  assert.match(body.body, /\*\*Jorge\*\*/);
+  assert.match(body.body, /\*\*Joaquin\*\*/);
   assert.equal(body.has_unmapped_speakers, false);
 });

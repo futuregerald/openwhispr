@@ -85,10 +85,10 @@ test("a rename updates the notes without any model call, edited or not", () => {
   const { dbm, sync, announced } = createFixture();
   const generated = seedNote(dbm, { enhanced: "Speaker 2 agreed with Speaker 1." });
   const edited = seedNote(dbm, { enhanced: "My edit: Speaker 2 agreed.", generated: false });
-  for (const id of [generated, edited]) rename(dbm, id, "speaker_1", "Alain");
+  for (const id of [generated, edited]) rename(dbm, id, "speaker_1", "Anselm");
   for (const id of [generated, edited]) assert.equal(sync.sync(id).status, "synced");
-  assert.equal(row(dbm, generated).enhanced_content, "Alain agreed with Speaker 1.");
-  assert.equal(row(dbm, edited).enhanced_content, "My edit: Alain agreed.");
+  assert.equal(row(dbm, generated).enhanced_content, "Anselm agreed with Speaker 1.");
+  assert.equal(row(dbm, edited).enhanced_content, "My edit: Anselm agreed.");
   assert.deepEqual(announced, [generated, edited]);
 });
 
@@ -96,16 +96,16 @@ test("the generated hash advances only when the notes matched it before the rewr
   const { dbm, sync } = createFixture();
   const generated = seedNote(dbm, { enhanced: "Speaker 2 agreed." });
   const edited = seedNote(dbm, { enhanced: "Speaker 2 agreed.", generated: false });
-  for (const id of [generated, edited]) rename(dbm, id, "speaker_1", "Alain");
+  for (const id of [generated, edited]) rename(dbm, id, "speaker_1", "Anselm");
   for (const id of [generated, edited]) sync.sync(id);
-  assert.equal(row(dbm, generated).enhanced_generated_hash, digest("Alain agreed."));
+  assert.equal(row(dbm, generated).enhanced_generated_hash, digest("Anselm agreed."));
   assert.equal(row(dbm, edited).enhanced_generated_hash, "stale");
 });
 
 test("updated_at is untouched by a sync", () => {
   const { dbm, sync } = createFixture();
   const id = seedNote(dbm, { enhanced: "Speaker 2 agreed." });
-  rename(dbm, id, "speaker_1", "Alain");
+  rename(dbm, id, "speaker_1", "Anselm");
   sync.sync(id);
   assert.equal(row(dbm, id).updated_at, "2020-01-01 00:00:00");
 });
@@ -118,10 +118,10 @@ test("an AI-written title follows the rename and a typed title does not", () => 
     titleGenerated: true,
   });
   const typed = seedNote(dbm, { enhanced: "Speaker 2.", title: "Call with Speaker 2" });
-  for (const id of [aiTitle, typed]) rename(dbm, id, "speaker_1", "Alain");
+  for (const id of [aiTitle, typed]) rename(dbm, id, "speaker_1", "Anselm");
   for (const id of [aiTitle, typed]) sync.sync(id);
-  assert.equal(row(dbm, aiTitle).title, "Call with Alain");
-  assert.equal(row(dbm, aiTitle).title_generated_hash, digest("Call with Alain"));
+  assert.equal(row(dbm, aiTitle).title, "Call with Anselm");
+  assert.equal(row(dbm, aiTitle).title_generated_hash, digest("Call with Anselm"));
   assert.equal(row(dbm, typed).title, "Call with Speaker 2");
 });
 
@@ -133,7 +133,7 @@ test("a title edited after it was generated is left alone", () => {
     titleGenerated: true,
   });
   dbm.db.prepare("UPDATE notes SET title = 'My Speaker 2 chat' WHERE id = ?").run(id);
-  rename(dbm, id, "speaker_1", "Alain");
+  rename(dbm, id, "speaker_1", "Anselm");
   sync.sync(id);
   assert.equal(row(dbm, id).title, "My Speaker 2 chat");
 });
@@ -149,7 +149,7 @@ test("a title is never escaped", () => {
 test("syncing twice equals syncing once", () => {
   const { dbm, sync } = createFixture();
   const id = seedNote(dbm, { enhanced: "Speaker 2 and Speaker 3 agreed." });
-  rename(dbm, id, "speaker_1", "Alain");
+  rename(dbm, id, "speaker_1", "Anselm");
   sync.sync(id);
   const once = row(dbm, id);
   assert.equal(sync.sync(id).status, "no-pairs");
@@ -177,7 +177,7 @@ test("a rename that is skipped as stale writes nothing to the notes", () => {
   const { dbm, sync } = createFixture();
   const id = seedNote(dbm, { enhanced: "Speaker 2." });
   const retranscribed = [
-    { text: "completely new words", timestamp: 77, speaker: "speaker_1", speakerName: "Alain" },
+    { text: "completely new words", timestamp: 77, speaker: "speaker_1", speakerName: "Anselm" },
   ];
   dbm.db
     .prepare("UPDATE notes SET transcript = ? WHERE id = ?")
@@ -190,19 +190,19 @@ test("a rename that is skipped as stale writes nothing to the notes", () => {
 test("a longer name belonging to another speaker is not rewritten", () => {
   const { dbm, sync } = createFixture();
   const transcript = [
-    { text: "first words here", timestamp: 1, speaker: "speaker_0", speakerName: "Alain" },
-    { text: "second words here", timestamp: 2, speaker: "speaker_1", speakerName: "Alain Dupont" },
+    { text: "first words here", timestamp: 1, speaker: "speaker_0", speakerName: "Anselm" },
+    { text: "second words here", timestamp: 2, speaker: "speaker_1", speakerName: "Anselm Dupont" },
   ];
-  const id = seedNote(dbm, { enhanced: "Alain Dupont met Alain.", transcript });
+  const id = seedNote(dbm, { enhanced: "Anselm Dupont met Anselm.", transcript });
   rename(dbm, id, "speaker_0", "Bruno");
   sync.sync(id);
-  assert.equal(row(dbm, id).enhanced_content, "Alain Dupont met Bruno.");
+  assert.equal(row(dbm, id).enhanced_content, "Anselm Dupont met Bruno.");
 });
 
 test("a compare-and-swap miss writes nothing and reports a conflict", () => {
   const { dbm, sync } = createFixture();
   const id = seedNote(dbm, { enhanced: "Speaker 2." });
-  rename(dbm, id, "speaker_1", "Alain");
+  rename(dbm, id, "speaker_1", "Anselm");
   const original = dbm.applySpeakerNameSync.bind(dbm);
   dbm.applySpeakerNameSync = (noteId, update) => {
     dbm.db.prepare("UPDATE notes SET enhanced_content = 'user typed' WHERE id = ?").run(noteId);
@@ -279,12 +279,12 @@ test("the real listener path renames a note after a profile-wide rename", async 
   });
   dbm.onSpeakerLabelsChanged((id) => sync.request(id));
   const id = seedNote(dbm, { enhanced: "Speaker 2 agreed." });
-  rename(dbm, id, "speaker_1", "Alain");
+  rename(dbm, id, "speaker_1", "Anselm");
   for (let attempt = 0; attempt < 500; attempt += 1) {
     await new Promise((resolve) => setImmediate(resolve));
     if (!dbm._pendingLabelEmits.size && !sync._draining) break;
   }
-  assert.equal(row(dbm, id).enhanced_content, "Alain agreed.");
+  assert.equal(row(dbm, id).enhanced_content, "Anselm agreed.");
 });
 
 test("the startup pass fixes a note a rename missed, and a second pass skips every settled note", () => {
@@ -295,7 +295,7 @@ test("the startup pass fixes a note a rename missed, and a second pass skips eve
     .prepare("UPDATE notes SET transcript = ? WHERE id = ?")
     .run(
       JSON.stringify(
-        TRANSCRIPT.map((s) => (s.speaker === "speaker_1" ? { ...s, speakerName: "Alain" } : s))
+        TRANSCRIPT.map((s) => (s.speaker === "speaker_1" ? { ...s, speakerName: "Anselm" } : s))
       ),
       missed
     );
@@ -307,7 +307,7 @@ test("the startup pass fixes a note a rename missed, and a second pass skips eve
   });
   assert.equal(scheduled.runStartupPass(), 2);
   while (ticks.length) ticks.shift()();
-  assert.equal(row(dbm, missed).enhanced_content, "Alain agreed.");
+  assert.equal(row(dbm, missed).enhanced_content, "Anselm agreed.");
   assert.equal(row(dbm, settled).enhanced_content, "Speaker 3 agreed.");
 
   const calls = [];
@@ -361,7 +361,7 @@ test("a changed transcript or mapping since the last settle makes the startup pa
     while (ticks.length) ticks.shift()();
   };
   run(make());
-  rename(dbm, id, "speaker_1", "Alain");
+  rename(dbm, id, "speaker_1", "Anselm");
   const sync = make();
   const calls = [];
   const real = sync.sync.bind(sync);
@@ -371,7 +371,7 @@ test("a changed transcript or mapping since the last settle makes the startup pa
   };
   run(sync);
   assert.deepEqual(calls, [id]);
-  assert.equal(row(dbm, id).enhanced_content, "Alain agreed.");
+  assert.equal(row(dbm, id).enhanced_content, "Anselm agreed.");
 });
 
 function scenarioAfterSwap() {
@@ -420,16 +420,16 @@ test("content reverted to a pre-rewrite text is treated as fresh", () => {
   assert.equal(out.rebased, false);
 });
 
-test("a stale save across Speaker 2 to Alan to Alain gets Speaker 2 to Alain", () => {
+test("a stale save across Speaker 2 to Alan to Anselm gets Speaker 2 to Anselm", () => {
   const { dbm, sync } = createFixture();
   const id = seedNote(dbm, { enhanced: "Speaker 2 spoke." });
   const base = row(dbm, id).enhanced_content;
   rename(dbm, id, "speaker_1", "Alan");
   sync.sync(id);
-  rename(dbm, id, "speaker_1", "Alain");
+  rename(dbm, id, "speaker_1", "Anselm");
   sync.sync(id);
   const out = sync.rebaseIncoming(id, `${base} Speaker 2 again.`, digest(base));
-  assert.equal(out.content, "Alain spoke. Alain again.");
+  assert.equal(out.content, "Anselm spoke. Anselm again.");
 });
 
 test("a rebased save keeps its base, so the next keystroke is rebased again", () => {
@@ -471,7 +471,7 @@ function mulberry(seed) {
 }
 
 const NAMES = [
-  "Alain",
+  "Anselm",
   "Dana",
   "Priya",
   "Tomas",
@@ -481,8 +481,8 @@ const NAMES = [
   "Yusuf",
   "Leila",
   "Oskar",
-  "Jorge Mercer",
-  "Jorge",
+  "Joaquin Mercer",
+  "Joaquin",
   "Jay Patel",
   "Jay",
   "J. Patel",
@@ -662,16 +662,16 @@ const named = (speaker, name, text, timestamp) => ({ text, timestamp, speaker, s
 test("C1: a name that shortens to the first word of itself is rewritten in the notes", () => {
   const { dbm, sync } = createFixture();
   const transcript = [
-    named("speaker_0", "Jorge Mercer", "first words here", 1),
-    named("speaker_1", "Alain", "second words here", 2),
+    named("speaker_0", "Joaquin Mercer", "first words here", 1),
+    named("speaker_1", "Anselm", "second words here", 2),
   ];
-  const id = seedNote(dbm, { enhanced: "Jorge Mercer agreed with Alain.", transcript });
-  rename(dbm, id, "speaker_0", "Jorge");
+  const id = seedNote(dbm, { enhanced: "Joaquin Mercer agreed with Anselm.", transcript });
+  rename(dbm, id, "speaker_0", "Joaquin");
   assert.equal(sync.sync(id).status, "synced");
-  assert.equal(row(dbm, id).enhanced_content, "Jorge agreed with Alain.");
+  assert.equal(row(dbm, id).enhanced_content, "Joaquin agreed with Anselm.");
   assert.equal(
-    parseRecord(row(dbm, id).enhanced_speaker_names).names.find((n) => n.label === "Jorge")?.label,
-    "Jorge"
+    parseRecord(row(dbm, id).enhanced_speaker_names).names.find((n) => n.label === "Joaquin")?.label,
+    "Joaquin"
   );
 });
 
@@ -690,7 +690,7 @@ test("C1: Jay Patel to J. Patel is rewritten even though a separate speaker is c
 test("C1: a rewrite that was skipped does not advance the record, so a later sync retries it", () => {
   const { dbm, sync } = createFixture();
   const id = seedNote(dbm, { enhanced: `Speaker 2 agreed. ${"x".repeat(256100)}` });
-  rename(dbm, id, "speaker_1", "Alain");
+  rename(dbm, id, "speaker_1", "Anselm");
   const first = sync.sync(id);
   assert.equal(first.skipped.tooLarge, 1);
   assert.equal(first.status, "deferred");
@@ -701,7 +701,7 @@ test("C1: a rewrite that was skipped does not advance the record, so a later syn
   );
   dbm.db.prepare("UPDATE notes SET enhanced_content = ? WHERE id = ?").run("Speaker 2 agreed.", id);
   assert.equal(sync.sync(id).status, "synced");
-  assert.equal(row(dbm, id).enhanced_content, "Alain agreed.");
+  assert.equal(row(dbm, id).enhanced_content, "Anselm agreed.");
 });
 
 test("C1: a swap held by the size cap leaves both labels, never half a swap", () => {
@@ -731,7 +731,7 @@ test("a note over the size cap is logged by length only", () => {
   debugLogger.warn = (message, meta) => seen.push({ message, meta });
   try {
     const id = seedNote(dbm, { enhanced: `Speaker 2 secret-body ${"x".repeat(256100)}` });
-    rename(dbm, id, "speaker_1", "Alain");
+    rename(dbm, id, "speaker_1", "Anselm");
     sync.sync(id);
   } finally {
     debugLogger.warn = original;
@@ -817,12 +817,12 @@ test("a drain tick looks at one batch of the queue, not a copy of all of it", ()
 test("a write that carries no base is rebased when it still holds an old name", () => {
   const { dbm, sync } = createFixture();
   const id = seedNote(dbm, { enhanced: "Speaker 2 spoke." });
-  rename(dbm, id, "speaker_1", "Alain");
+  rename(dbm, id, "speaker_1", "Anselm");
   sync.sync(id);
   const stale = sync.rebaseIncoming(id, "Speaker 2 spoke. Speaker 2 again.", undefined);
-  assert.equal(stale.content, "Alain spoke. Alain again.");
+  assert.equal(stale.content, "Anselm spoke. Anselm again.");
   assert.equal(stale.rebased, true);
-  const fresh = sync.rebaseIncoming(id, "Alain spoke. Alain again.", undefined);
+  const fresh = sync.rebaseIncoming(id, "Anselm spoke. Anselm again.", undefined);
   assert.equal(fresh.rebased, false);
   const unrelated = sync.rebaseIncoming(id, "Nothing about names.", undefined);
   assert.equal(unrelated.rebased, false);

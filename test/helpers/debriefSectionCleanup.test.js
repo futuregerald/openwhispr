@@ -38,10 +38,10 @@ test("strips the run-on Action Items form when Commitments already holds every i
 
 test("an item Commitments does not hold is moved, not deleted", () => {
   const body =
-    "### Next steps\nAction Items: [ ] **Dana:** send the deck [ ] **Alain:** review the data structure Odile sent\nAfter.";
+    "### Next steps\nAction Items: [ ] **Dana:** send the deck [ ] **Anselm:** review the data structure Odile sent\nAfter.";
   const result = stripActionList(body, "- [ ] **Dana:** send the deck");
   assert.equal(result.removed, 1);
-  assert.deepEqual(result.moved, ["- [ ] **Alain:** review the data structure Odile sent"]);
+  assert.deepEqual(result.moved, ["- [ ] **Anselm:** review the data structure Odile sent"]);
   assert.equal(result.text, "### Next steps\nAfter.");
 });
 
@@ -139,12 +139,12 @@ const TICKET = "draw up and post the seed swap ticket";
 
 test("dedupe: an identical commitment with no citation is removed (rule i)", () => {
   const { text, removed } = dedupeChecklist(
-    `- [ ] **Speaker 4:** ${TICKET} — today — High\n- [ ] **Speaker 4:** ${TICKET} — today — High\n- [ ] **Alain:** review the data structure [13:59]`
+    `- [ ] **Speaker 4:** ${TICKET} — today — High\n- [ ] **Speaker 4:** ${TICKET} — today — High\n- [ ] **Anselm:** review the data structure [13:59]`
   );
   assert.equal(removed, 1);
   assert.equal(
     text,
-    `- [ ] **Speaker 4:** ${TICKET} — today — High\n- [ ] **Alain:** review the data structure [13:59]`
+    `- [ ] **Speaker 4:** ${TICKET} — today — High\n- [ ] **Anselm:** review the data structure [13:59]`
   );
 });
 
@@ -156,13 +156,13 @@ test("dedupe: two distinct commitments sharing one stamp both stay", () => {
 
 test("dedupe: the same long text with two different owners both stays", () => {
   const body =
-    "- [ ] **Alain:** review the data structure Odile sent over and report back — Thursday\n- [ ] **Lowell:** review the data structure Odile sent over and report back — Thursday";
+    "- [ ] **Anselm:** review the data structure Odile sent over and report back — Thursday\n- [ ] **Lowell:** review the data structure Odile sent over and report back — Thursday";
   assert.deepEqual(dedupeChecklist(body), { text: body, removed: 0 });
 });
 
 test("dedupe: same owner and a shared stamp alone do not make two items duplicates", () => {
   const body =
-    "- [ ] **Alain:** review the data structure from Odile [13:59]\n- [ ] **Alain:** review the data structure [13:59] by Thursday";
+    "- [ ] **Anselm:** review the data structure from Odile [13:59]\n- [ ] **Anselm:** review the data structure [13:59] by Thursday";
   assert.equal(dedupeChecklist(body).removed, 0);
 });
 
@@ -297,7 +297,7 @@ test("consolidate: an action in Topics that Commitments misses is appended to Co
     {
       name: "topics",
       heading: "## Topics",
-      body: "### Review\nAction Items: [ ] **Alain:** review the data structure [13:59]",
+      body: "### Review\nAction Items: [ ] **Anselm:** review the data structure [13:59]",
     },
     { name: "commitments", heading: "## Commitments", body: "- [ ] **Dana:** send the deck" },
   ];
@@ -305,7 +305,7 @@ test("consolidate: an action in Topics that Commitments misses is appended to Co
   const commitments = result.sections.find((s) => s.name === "commitments").body;
   assert.equal(
     commitments,
-    "- [ ] **Dana:** send the deck\n- [ ] **Alain:** review the data structure [13:59]"
+    "- [ ] **Dana:** send the deck\n- [ ] **Anselm:** review the data structure [13:59]"
   );
   assert.equal(result.removedActionItems, 0);
 });
@@ -851,7 +851,7 @@ test("strip-only: the same rule applies to TL;DR and Gaps and never moves anythi
   const list = [
     "Next steps:",
     "- [ ] **Dana:** forward the pricing to the team [01:00]",
-    "- [ ] **Alain:** review the data [05:00]",
+    "- [ ] **Anselm:** review the data [05:00]",
   ].join("\n");
   const result = stripOnly([
     { name: "tldr", heading: "## TL;DR", body: list },
@@ -866,7 +866,7 @@ test("strip-only: the same rule applies to TL;DR and Gaps and never moves anythi
 });
 
 test("strip-only: with nothing to strip every section comes back untouched", () => {
-  const topics = "### Pricing\nAction items:\n- [ ] **Alain:** review the data [05:00]";
+  const topics = "### Pricing\nAction items:\n- [ ] **Anselm:** review the data [05:00]";
   const sections = [
     { name: "topics", heading: "## Topics", body: topics },
     { name: "commitments", heading: "## Commitments", body: COMMITMENT_ROWS },
@@ -877,7 +877,7 @@ test("strip-only: with nothing to strip every section comes back untouched", () 
 });
 
 test("without strip-only the same Topics item is still moved into Commitments", () => {
-  const topics = "### Pricing\nAction items:\n- [ ] **Alain:** review the data [05:00]";
+  const topics = "### Pricing\nAction items:\n- [ ] **Anselm:** review the data [05:00]";
   const result = consolidateActionItems([
     { name: "topics", heading: "## Topics", body: topics },
     { name: "commitments", heading: "## Commitments", body: COMMITMENT_ROWS },

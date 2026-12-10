@@ -23,14 +23,14 @@ test("capture records placeholders and names, and leaves out the recorder, other
   const segments = [
     seg(1, "hello there", "you"),
     seg(2, "morning all", "speaker_1"),
-    seg(3, "thanks everyone", "speaker_2", { speakerName: "Alain" }),
+    seg(3, "thanks everyone", "speaker_2", { speakerName: "Anselm" }),
     { timestamp: 4, text: "from the room", source: "system" },
     { timestamp: 5, text: "no idea who", source: "other" },
   ];
   const record = captureSpeakerNames(segments, {}, YOU);
   assert.deepEqual(
     record.names.map((n) => n.label),
-    ["Speaker 2", "Alain"]
+    ["Speaker 2", "Anselm"]
   );
 });
 
@@ -78,8 +78,8 @@ test("capture truncates the anchor text to 24 characters", () => {
 
 test("two speaker ids sharing one label become one entry with united anchors", () => {
   const segments = [
-    seg(1, "from cluster a", "speaker_0", { speakerName: "Alain" }),
-    seg(2, "from cluster b", "speaker_3", { speakerName: "Alain" }),
+    seg(1, "from cluster a", "speaker_0", { speakerName: "Anselm" }),
+    seg(2, "from cluster b", "speaker_3", { speakerName: "Anselm" }),
   ];
   const record = captureSpeakerNames(segments, {}, YOU);
   assert.equal(record.names.length, 1);
@@ -90,7 +90,7 @@ test("an entry never carries more than twelve anchors", () => {
   const segments = [];
   for (let id = 0; id < 8; id += 1) {
     for (let n = 0; n < 3; n += 1) {
-      segments.push(seg(id * 10 + n, `line ${id} ${n}`, `speaker_${id}`, { speakerName: "Alain" }));
+      segments.push(seg(id * 10 + n, `line ${id} ${n}`, `speaker_${id}`, { speakerName: "Anselm" }));
     }
   }
   const [entry] = captureSpeakerNames(segments, {}, YOU).names;
@@ -126,15 +126,15 @@ const recordFor = (segments, mappings = {}) => captureSpeakerNames(segments, map
 test("planning a rename of a placeholder to a name yields one pair", () => {
   const segments = [seg(1, "hello", "speaker_1")];
   const record = recordFor(segments);
-  const renamed = [seg(1, "hello", "speaker_1", { speakerName: "Alain" })];
+  const renamed = [seg(1, "hello", "speaker_1", { speakerName: "Anselm" })];
   const plan = planRenames(record, renamed, {}, YOU);
-  assert.deepEqual(plan.pairs, [pair("Speaker 2", "Alain")]);
+  assert.deepEqual(plan.pairs, [pair("Speaker 2", "Anselm")]);
 });
 
 test("planning through a mapping row renames too", () => {
   const segments = [seg(1, "hello", "speaker_1")];
-  const plan = planRenames(recordFor(segments), segments, { speaker_1: "Alain" }, YOU);
-  assert.deepEqual(plan.pairs, [pair("Speaker 2", "Alain")]);
+  const plan = planRenames(recordFor(segments), segments, { speaker_1: "Anselm" }, YOU);
+  assert.deepEqual(plan.pairs, [pair("Speaker 2", "Anselm")]);
 });
 
 test("a swap yields both pairs", () => {
@@ -157,8 +157,8 @@ test("an entry whose anchored lines no longer exist is stale and not renamed", (
 
 test("two clusters that shared a label and now disagree are ambiguous and not renamed", () => {
   const before = [
-    seg(1, "from cluster a", "speaker_0", { speakerName: "Alain" }),
-    seg(2, "from cluster b", "speaker_3", { speakerName: "Alain" }),
+    seg(1, "from cluster a", "speaker_0", { speakerName: "Anselm" }),
+    seg(2, "from cluster b", "speaker_3", { speakerName: "Anselm" }),
   ];
   const record = recordFor(before);
   const plan = planRenames(record, before, { speaker_3: "Bruno" }, YOU);
@@ -193,20 +193,20 @@ test("a merge into a recorder who has a real name renames", () => {
 
 test("folding into a named primary renames the folded speaker's label", () => {
   const before = [
-    seg(1, "alpha", "speaker_0", { speakerName: "Alain" }),
+    seg(1, "alpha", "speaker_0", { speakerName: "Anselm" }),
     seg(2, "beta", "speaker_1"),
   ];
   const record = recordFor(before);
   const after = [
-    seg(1, "alpha", "speaker_0", { speakerName: "Alain" }),
-    seg(2, "beta", "speaker_0", { speakerName: "Alain" }),
+    seg(1, "alpha", "speaker_0", { speakerName: "Anselm" }),
+    seg(2, "beta", "speaker_0", { speakerName: "Anselm" }),
   ];
   const plan = planRenames(record, after, {}, YOU);
-  assert.deepEqual(plan.pairs, [pair("Speaker 2", "Alain")]);
+  assert.deepEqual(plan.pairs, [pair("Speaker 2", "Anselm")]);
 });
 
 test("a name that falls back to a placeholder is skipped and counted", () => {
-  const before = [seg(1, "hello", "speaker_1", { speakerName: "Alain" })];
+  const before = [seg(1, "hello", "speaker_1", { speakerName: "Anselm" })];
   const record = recordFor(before);
   const plan = planRenames(record, [seg(1, "hello", "speaker_1")], {}, YOU);
   assert.deepEqual(plan.pairs, []);
@@ -226,7 +226,7 @@ test("renaming from a capitalised common word is skipped and counted", () => {
   assert.equal(plan.skipped.commonWord, 1);
   assert.ok(isCommonWordLabel("Will"));
   assert.ok(isCommonWordLabel("May"));
-  assert.ok(!isCommonWordLabel("Alain"));
+  assert.ok(!isCommonWordLabel("Anselm"));
   assert.ok(!isCommonWordLabel("Speaker 2"));
 });
 
@@ -238,8 +238,8 @@ test("an unchanged label plans nothing", () => {
 
 test("rewrite replaces a whole-word label and nothing else", () => {
   assert.equal(
-    rw("Speaker 2 agreed with speaker 2 and Speakers 2", [pair("Speaker 2", "Alain")]),
-    "Alain agreed with speaker 2 and Speakers 2"
+    rw("Speaker 2 agreed with speaker 2 and Speakers 2", [pair("Speaker 2", "Anselm")]),
+    "Anselm agreed with speaker 2 and Speakers 2"
   );
 });
 
@@ -251,15 +251,15 @@ test("Speaker 1 never touches Speaker 10", () => {
 });
 
 test("a preceding letter or underscore blocks a match", () => {
-  assert.equal(rw("xAlain _Alain Alain", [pair("Alain", "Bruno")]), "xAlain _Alain Bruno");
+  assert.equal(rw("xAnselm _Anselm Anselm", [pair("Anselm", "Bruno")]), "xAnselm _Anselm Bruno");
 });
 
 test("a possessive keeps its suffix", () => {
-  assert.equal(rw("Alain's plan", [pair("Alain", "Bruno")]), "Bruno's plan");
+  assert.equal(rw("Anselm's plan", [pair("Anselm", "Bruno")]), "Bruno's plan");
 });
 
 test("case matters", () => {
-  assert.equal(rw("alain ALAIN Alain", [pair("Alain", "Bruno")]), "alain ALAIN Bruno");
+  assert.equal(rw("anselm ANSELM Anselm", [pair("Anselm", "Bruno")]), "anselm ANSELM Bruno");
 });
 
 test("a swap is applied in one pass", () => {
@@ -283,85 +283,85 @@ test("an inserted underscore inside a word stays plain, as the editor stores it"
 });
 
 test("inline code and fences are left alone", () => {
-  const text = "ran `Alain --flag` then\n```\nAlain here\n```\nAlain";
+  const text = "ran `Anselm --flag` then\n```\nAnselm here\n```\nAnselm";
   assert.equal(
-    rw(text, [pair("Alain", "Bruno")]),
-    "ran `Alain --flag` then\n```\nAlain here\n```\nBruno"
+    rw(text, [pair("Anselm", "Bruno")]),
+    "ran `Anselm --flag` then\n```\nAnselm here\n```\nBruno"
   );
 });
 
 test("a tilde fence and an unclosed fence protect to the end", () => {
-  assert.equal(rw("~~~\nAlain\n~~~\nAlain", [pair("Alain", "B")]), "~~~\nAlain\n~~~\nB");
-  assert.equal(rw("Alain\n```\nAlain", [pair("Alain", "B")]), "B\n```\nAlain");
+  assert.equal(rw("~~~\nAnselm\n~~~\nAnselm", [pair("Anselm", "B")]), "~~~\nAnselm\n~~~\nB");
+  assert.equal(rw("Anselm\n```\nAnselm", [pair("Anselm", "B")]), "B\n```\nAnselm");
 });
 
 test("inline code whose whole content is a label is rewritten", () => {
-  assert.equal(rw("`Speaker 2`: yes", [pair("Speaker 2", "Alain")]), "`Alain`: yes");
+  assert.equal(rw("`Speaker 2`: yes", [pair("Speaker 2", "Anselm")]), "`Anselm`: yes");
 });
 
 test("link destinations and bare urls are left alone, link text is not", () => {
   assert.equal(
-    rw("[Alain](https://x.test/Alain) https://x.test/Alain <https://x.test/Alain> Alain", [
-      pair("Alain", "Bruno"),
+    rw("[Anselm](https://x.test/Anselm) https://x.test/Anselm <https://x.test/Anselm> Anselm", [
+      pair("Anselm", "Bruno"),
     ]),
-    "[Bruno](https://x.test/Alain) https://x.test/Alain <https://x.test/Alain> Bruno"
+    "[Bruno](https://x.test/Anselm) https://x.test/Anselm <https://x.test/Anselm> Bruno"
   );
 });
 
 test("a name inside quotes is left alone but a placeholder inside quotes is rewritten", () => {
   assert.equal(
-    rw('He said "ask Alain" and “ask Alain” then Alain', [pair("Alain", "Bruno")]),
-    'He said "ask Alain" and “ask Alain” then Bruno'
+    rw('He said "ask Anselm" and “ask Anselm” then Anselm', [pair("Anselm", "Bruno")]),
+    'He said "ask Anselm" and “ask Anselm” then Bruno'
   );
   assert.equal(
-    rw('He said "Speaker 2 did it"', [pair("Speaker 2", "Alain")]),
-    'He said "Alain did it"'
+    rw('He said "Speaker 2 did it"', [pair("Speaker 2", "Anselm")]),
+    'He said "Anselm did it"'
   );
 });
 
 test("an inch mark after a digit does not open a quote", () => {
   assert.equal(
-    rw('a 6" pipe, Alain, 8" more', [pair("Alain", "Bruno")]),
+    rw('a 6" pipe, Anselm, 8" more', [pair("Anselm", "Bruno")]),
     'a 6" pipe, Bruno, 8" more'
   );
 });
 
 test("an unbalanced quote does not protect the rest of the note", () => {
   assert.equal(
-    rw('He said "hello\n\nAlain left', [pair("Alain", "Bruno")]),
+    rw('He said "hello\n\nAnselm left', [pair("Anselm", "Bruno")]),
     'He said "hello\n\nBruno left'
   );
 });
 
 test("extending a name leaves an existing extended name alone", () => {
   assert.equal(
-    rw("Alain and Alain Dupont", [pair("Alain", "Alain Dupont")]),
-    "Alain Dupont and Alain Dupont"
+    rw("Anselm and Anselm Dupont", [pair("Anselm", "Anselm Dupont")]),
+    "Anselm Dupont and Anselm Dupont"
   );
 });
 
 test("adding a first name in front of a surname leaves the full name alone", () => {
   assert.equal(
-    rw("Dupont and Alain Dupont", [pair("Dupont", "Alain Dupont")]),
-    "Alain Dupont and Alain Dupont"
+    rw("Dupont and Anselm Dupont", [pair("Dupont", "Anselm Dupont")]),
+    "Anselm Dupont and Anselm Dupont"
   );
 });
 
 test("the already-new skip still renames a label that only starts like the new name", () => {
-  assert.equal(rw("Alain Dupontelli", [pair("Alain", "Alain Dupont")]), "Alain Dupont Dupontelli");
+  assert.equal(rw("Anselm Dupontelli", [pair("Anselm", "Anselm Dupont")]), "Anselm Dupont Dupontelli");
 });
 
 test("a longer name belonging to another entry is protected", () => {
   assert.equal(
-    rw("Alain Dupont and Alain", [pair("Alain", "Bruno")], { protectedNames: ["Alain Dupont"] }),
-    "Alain Dupont and Bruno"
+    rw("Anselm Dupont and Anselm", [pair("Anselm", "Bruno")], { protectedNames: ["Anselm Dupont"] }),
+    "Anselm Dupont and Bruno"
   );
 });
 
 test("a protected name that is itself being renamed is not protected", () => {
   assert.equal(
-    rw("Alain Dupont and Alain", [pair("Alain", "Bruno"), pair("Alain Dupont", "Carla")], {
-      protectedNames: ["Alain Dupont"],
+    rw("Anselm Dupont and Anselm", [pair("Anselm", "Bruno"), pair("Anselm Dupont", "Carla")], {
+      protectedNames: ["Anselm Dupont"],
     }),
     "Carla and Bruno"
   );
@@ -375,9 +375,9 @@ test("the parenthetical after a label is kept verbatim", () => {
 });
 
 test("a following CJK character does not block a match", () => {
-  assert.equal(rw("Alain说得对", [pair("Alain", "Bruno")]), "Bruno说得对");
-  assert.equal(rw("我同意Alain的看法", [pair("Alain", "Bruno")]), "我同意Bruno的看法");
-  assert.equal(rw("Alain说, Alainé", [pair("Alain", "Bruno")]), "Bruno说, Alainé");
+  assert.equal(rw("Anselm说得对", [pair("Anselm", "Bruno")]), "Bruno说得对");
+  assert.equal(rw("我同意Anselm的看法", [pair("Anselm", "Bruno")]), "我同意Bruno的看法");
+  assert.equal(rw("Anselm说, Anselmé", [pair("Anselm", "Bruno")]), "Bruno说, Anselmé");
 });
 
 test("a CJK label is skipped rather than cut out of a longer word", () => {
@@ -387,13 +387,13 @@ test("a CJK label is skipped rather than cut out of a longer word", () => {
 test("no pairs, or no label present, returns the identical string", () => {
   const text = "nothing to see here";
   assert.equal(rewriteSpeakerNames(text, []).text, text);
-  assert.equal(rewriteSpeakerNames(text, [pair("Alain", "B")]).text, text);
-  assert.equal(rewriteSpeakerNames(text, [pair("Alain", "B")]).replaced, 0);
+  assert.equal(rewriteSpeakerNames(text, [pair("Anselm", "B")]).text, text);
+  assert.equal(rewriteSpeakerNames(text, [pair("Anselm", "B")]).replaced, 0);
 });
 
 test("pairs that rename a name to a placeholder, or from a common word, are skipped and counted", () => {
-  const into = rewriteSpeakerNames("Alain spoke", [pair("Alain", "Speaker 2")]);
-  assert.equal(into.text, "Alain spoke");
+  const into = rewriteSpeakerNames("Anselm spoke", [pair("Anselm", "Speaker 2")]);
+  assert.equal(into.text, "Anselm spoke");
   assert.equal(into.skipped.intoPlaceholder, 1);
   const common = rewriteSpeakerNames("Will spoke, will agree", [pair("Will", "Wilhelm")]);
   assert.equal(common.text, "Will spoke, will agree");
@@ -408,11 +408,11 @@ test("plain mode leaves titles unescaped and does not treat code or links specia
 });
 
 test("a to-name containing a backtick is not inserted into inline code", () => {
-  assert.equal(rw("`Alain`", [pair("Alain", "a`b")]), "`Alain`");
+  assert.equal(rw("`Anselm`", [pair("Anselm", "a`b")]), "`Anselm`");
 });
 
 test("rewrite counts replacements and what it skipped", () => {
-  const out = rewriteSpeakerNames('Alain "Alain" `x Alain`', [pair("Alain", "B")]);
+  const out = rewriteSpeakerNames('Anselm "Anselm" `x Anselm`', [pair("Anselm", "B")]);
   assert.equal(out.replaced, 1);
   assert.equal(out.skipped.protected, 2);
 });
@@ -428,28 +428,28 @@ function prng(seed) {
 const FROMS = [
   "Speaker 1",
   "Speaker 2",
-  "Alain",
+  "Anselm",
   "Dana",
-  "Jorge Mercer",
+  "Joaquin Mercer",
   "Jay Patel",
   "张伟",
   "アラン",
 ];
 const TOS = ["Jordan Lee", "Priya", "Marguerite", "Tomás", "Speaker 9"];
-const FORCED_TO = { "Jorge Mercer": "Jorge", "Jay Patel": "J. Patel" };
+const FORCED_TO = { "Joaquin Mercer": "Joaquin", "Jay Patel": "J. Patel" };
 const WORDS = ["so", "we", "agreed", "the", "plan", "and", "then", "left", "ok"];
 const NEAR = [
   "Speaker 10",
   "Speaker 21",
   "Speakers 2",
   "speaker 2",
-  "Alaine",
-  "xAlain",
-  "ALAIN",
+  "Anselme",
+  "xAnselm",
+  "ANSELM",
   "Danaé",
   "Kofi",
-  "Alain Dupont",
-  "Jorge",
+  "Anselm Dupont",
+  "Joaquin",
   "Jay",
   "Jay Patelson",
   "张伟明",
@@ -516,7 +516,7 @@ function generate(rand) {
   return { pairs, parts };
 }
 
-const PROTECTED = { protectedNames: ["Alain Dupont", "Jorge", "Jay"] };
+const PROTECTED = { protectedNames: ["Anselm Dupont", "Joaquin", "Jay"] };
 
 test("P1 locality: output equals the input with exactly the eligible label tokens replaced", () => {
   const rand = prng(20261202);
@@ -545,7 +545,7 @@ test("P3: text without any from is returned identical", () => {
       " "
     );
     assert.equal(
-      rewriteSpeakerNames(text, [pair("Alain", "B"), pair("Speaker 3", "C")]).text,
+      rewriteSpeakerNames(text, [pair("Anselm", "B"), pair("Speaker 3", "C")]).text,
       text
     );
   }
@@ -555,27 +555,27 @@ test("advancing a record applies renames and keeps untouched entries", () => {
   const before = [seg(1, "alpha", "speaker_0"), seg(2, "beta", "speaker_1")];
   const record = recordFor(before);
   const after = [
-    seg(1, "alpha", "speaker_0", { speakerName: "Alain" }),
+    seg(1, "alpha", "speaker_0", { speakerName: "Anselm" }),
     seg(2, "beta", "speaker_1"),
   ];
   const plan = planRenames(record, after, {}, YOU);
   const next = advanceRecord(record, plan, after);
   assert.deepEqual(
     next.names.map((n) => n.label),
-    ["Alain", "Speaker 2"]
+    ["Anselm", "Speaker 2"]
   );
   assert.deepEqual(planRenames(next, after, {}, YOU).pairs, []);
 });
 
 test("entries that come to share a label are united", () => {
   const before = [
-    seg(1, "alpha", "speaker_0", { speakerName: "Alain" }),
+    seg(1, "alpha", "speaker_0", { speakerName: "Anselm" }),
     seg(2, "beta", "speaker_1"),
   ];
   const record = recordFor(before);
   const after = [
-    seg(1, "alpha", "speaker_0", { speakerName: "Alain" }),
-    seg(2, "beta", "speaker_0", { speakerName: "Alain" }),
+    seg(1, "alpha", "speaker_0", { speakerName: "Anselm" }),
+    seg(2, "beta", "speaker_0", { speakerName: "Anselm" }),
   ];
   const next = advanceRecord(record, planRenames(record, after, {}, YOU), after);
   assert.equal(next.names.length, 1);
@@ -614,13 +614,13 @@ test("pairsBetween composes a chained rename", () => {
   const original = recordFor([seg(1, "alpha", "speaker_1")]);
   const steps = [
     [seg(1, "alpha", "speaker_1", { speakerName: "Alan" })],
-    [seg(1, "alpha", "speaker_1", { speakerName: "Alain" })],
+    [seg(1, "alpha", "speaker_1", { speakerName: "Anselm" })],
   ];
   let current = original;
   for (const segments of steps) {
     current = advanceRecord(current, planRenames(current, segments, {}, YOU), segments);
   }
-  assert.deepEqual(pairsBetween(original, current), [pair("Speaker 2", "Alain")]);
+  assert.deepEqual(pairsBetween(original, current), [pair("Speaker 2", "Anselm")]);
 });
 
 test("pairsBetween over a swap gives both pairs", () => {
@@ -639,13 +639,13 @@ test("pairsBetween over a swap gives both pairs", () => {
 test("pairsBetween over a union maps each older label to the united one", () => {
   const original = recordFor([seg(1, "a", "speaker_0"), seg(2, "b", "speaker_1")]);
   const merged = [
-    seg(1, "a", "speaker_0", { speakerName: "Alain" }),
-    seg(2, "b", "speaker_0", { speakerName: "Alain" }),
+    seg(1, "a", "speaker_0", { speakerName: "Anselm" }),
+    seg(2, "b", "speaker_0", { speakerName: "Anselm" }),
   ];
   const current = advanceRecord(original, planRenames(original, merged, {}, YOU), merged);
   assert.deepEqual(pairsBetween(original, current), [
-    pair("Speaker 1", "Alain"),
-    pair("Speaker 2", "Alain"),
+    pair("Speaker 1", "Anselm"),
+    pair("Speaker 2", "Anselm"),
   ]);
 });
 
@@ -659,8 +659,8 @@ test("reanchoring by speaker id follows the id onto new segments and keeps the l
     next.names[0].anchors.map((a) => a[0]),
     [7, 9]
   );
-  const afterRename = [seg(7, "new words one", "speaker_1", { speakerName: "Alain" })];
-  assert.deepEqual(planRenames(next, afterRename, {}, YOU).pairs, [pair("Speaker 2", "Alain")]);
+  const afterRename = [seg(7, "new words one", "speaker_1", { speakerName: "Anselm" })];
+  assert.deepEqual(planRenames(next, afterRename, {}, YOU).pairs, [pair("Speaker 2", "Anselm")]);
 });
 
 test("reanchoring when the id vanished keeps the old anchors, so the entry goes stale", () => {
@@ -706,7 +706,7 @@ test("parseRecord accepts a captured record and rejects malformed ones", () => {
 test("the speaker-independent fingerprint ignores who spoke but not what or when", () => {
   const base = JSON.stringify([{ timestamp: 1, text: "hi", speaker: "speaker_0" }]);
   const renamed = JSON.stringify([
-    { timestamp: 1, text: "hi", speaker: "speaker_3", speakerName: "Alain" },
+    { timestamp: 1, text: "hi", speaker: "speaker_3", speakerName: "Anselm" },
   ]);
   const edited = JSON.stringify([{ timestamp: 1, text: "hi!", speaker: "speaker_0" }]);
   const moved = JSON.stringify([{ timestamp: 2, text: "hi", speaker: "speaker_0" }]);
@@ -719,10 +719,10 @@ test("the speaker-independent fingerprint ignores who spoke but not what or when
 
 test("C1: a protected label inside the matched name never blocks the match", () => {
   assert.equal(
-    rw("Jorge Mercer spoke, then Jorge Mercer left", [pair("Jorge Mercer", "Jorge")], {
-      protectedNames: ["Jorge"],
+    rw("Joaquin Mercer spoke, then Joaquin Mercer left", [pair("Joaquin Mercer", "Joaquin")], {
+      protectedNames: ["Joaquin"],
     }),
-    "Jorge spoke, then Jorge left"
+    "Joaquin spoke, then Joaquin left"
   );
   assert.equal(
     rw("Jay Patel met Jay", [pair("Jay Patel", "J. Patel")], { protectedNames: ["Jay"] }),
@@ -732,20 +732,20 @@ test("C1: a protected label inside the matched name never blocks the match", () 
 
 test("C1: a protected label that contains the match still blocks it", () => {
   assert.equal(
-    rw("Alain Dupont and Alain", [pair("Alain", "Bruno")], { protectedNames: ["Alain Dupont"] }),
-    "Alain Dupont and Bruno"
+    rw("Anselm Dupont and Anselm", [pair("Anselm", "Bruno")], { protectedNames: ["Anselm Dupont"] }),
+    "Anselm Dupont and Bruno"
   );
   assert.equal(
-    rw("Dr Alain and Alain", [pair("Alain", "Bruno")], {
-      protectedNames: ["Dr Alain", "Dr Alain"],
+    rw("Dr Anselm and Anselm", [pair("Anselm", "Bruno")], {
+      protectedNames: ["Dr Anselm", "Dr Anselm"],
     }),
-    "Dr Alain and Bruno"
+    "Dr Anselm and Bruno"
   );
 });
 
 test("C1: a protected label overlapping only part of a match does not block it", () => {
   assert.equal(
-    rw("Alain Dupont", [pair("Alain Dupont", "Carla")], { protectedNames: ["Dupont Lee"] }),
+    rw("Anselm Dupont", [pair("Anselm Dupont", "Carla")], { protectedNames: ["Dupont Lee"] }),
     "Carla"
   );
 });
@@ -822,8 +822,8 @@ test("I3: a name whose edge is CJK is never renamed, so it cannot be cut out of 
 });
 
 test("I3: CJK text after or before a Latin name keeps working, and a Latin name with a CJK middle is fine", () => {
-  assert.equal(rw("Alain说得对", [pair("Alain", "Bruno")]), "Bruno说得对");
-  assert.equal(rw("我同意Alain", [pair("Alain", "Bruno")]), "我同意Bruno");
+  assert.equal(rw("Anselm说得对", [pair("Anselm", "Bruno")]), "Bruno说得对");
+  assert.equal(rw("我同意Anselm", [pair("Anselm", "Bruno")]), "我同意Bruno");
   assert.equal(rw("A张B said", [pair("A张B", "Bruno")]), "Bruno said");
 });
 
@@ -836,48 +836,48 @@ function adversarialBudget(run) {
 
 test("SEC: increasing backtick runs finish inside the budget", () => {
   let text = "";
-  for (let length = 1; text.length < 200000; length += 1) text += `${"`".repeat(length)} Alain `;
+  for (let length = 1; text.length < 200000; length += 1) text += `${"`".repeat(length)} Anselm `;
   const { result, elapsedMs } = adversarialBudget(() =>
-    rewriteSpeakerNames(text, [pair("Alain", "Bruno")])
+    rewriteSpeakerNames(text, [pair("Anselm", "Bruno")])
   );
   assert.ok(result.replaced > 0);
   assert.ok(elapsedMs < 500, `took ${elapsedMs}ms`);
 });
 
 test("SEC: many quotes and protected labels finish inside the budget", () => {
-  const text = '"Alain Dupont Alain `x` “Alain ”\n'.repeat(6000);
+  const text = '"Anselm Dupont Anselm `x` “Anselm ”\n'.repeat(6000);
   const { elapsedMs } = adversarialBudget(() =>
-    rewriteSpeakerNames(text, [pair("Alain", "Bruno")], { protectedNames: ["Alain Dupont"] })
+    rewriteSpeakerNames(text, [pair("Anselm", "Bruno")], { protectedNames: ["Anselm Dupont"] })
   );
   assert.ok(elapsedMs < 500, `took ${elapsedMs}ms`);
 });
 
 test("SEC: many links, fences and blank lines finish inside the budget", () => {
-  const text = "[a](http://x.test/Alain) Alain\n\n```\nAlain\n```\n\n`one\n\n`two Alain\n".repeat(
+  const text = "[a](http://x.test/Anselm) Anselm\n\n```\nAnselm\n```\n\n`one\n\n`two Anselm\n".repeat(
     3000
   );
   const { elapsedMs } = adversarialBudget(() =>
-    rewriteSpeakerNames(text, [pair("Alain", "Bruno")], { protectedNames: ["Alain Dupont"] })
+    rewriteSpeakerNames(text, [pair("Anselm", "Bruno")], { protectedNames: ["Anselm Dupont"] })
   );
   assert.ok(elapsedMs < 500, `took ${elapsedMs}ms`);
 });
 
 test("SEC: text over the size cap is left alone, counted and its pairs reported as held", () => {
-  const text = `Alain ${"x".repeat(256001)}`;
-  const out = rewriteSpeakerNames(text, [pair("Alain", "Bruno"), pair("Dana", "Eve")]);
+  const text = `Anselm ${"x".repeat(256001)}`;
+  const out = rewriteSpeakerNames(text, [pair("Anselm", "Bruno"), pair("Dana", "Eve")]);
   assert.equal(out.text, text);
   assert.equal(out.replaced, 0);
   assert.equal(out.skipped.tooLarge, 1);
-  assert.deepEqual([...out.heldFroms].sort(), ["Alain", "Dana"]);
-  const fits = `Alain ${"x".repeat(255000)}`;
-  assert.equal(rewriteSpeakerNames(fits, [pair("Alain", "Bruno")]).replaced, 1);
+  assert.deepEqual([...out.heldFroms].sort(), ["Anselm", "Dana"]);
+  const fits = `Anselm ${"x".repeat(255000)}`;
+  assert.equal(rewriteSpeakerNames(fits, [pair("Anselm", "Bruno")]).replaced, 1);
 });
 
 test("SEC: spans, fences and quotes behave as before after the range rework", () => {
-  const text = '``a`` Alain ``Alain`` `x\n\n`Alain` "Alain" Alain\n```\nAlain\n```\nAlain';
+  const text = '``a`` Anselm ``Anselm`` `x\n\n`Anselm` "Anselm" Anselm\n```\nAnselm\n```\nAnselm';
   assert.equal(
-    rw(text, [pair("Alain", "B")]),
-    '``a`` B ``B`` `x\n\n`B` "Alain" B\n```\nAlain\n```\nB'
+    rw(text, [pair("Anselm", "B")]),
+    '``a`` B ``B`` `x\n\n`B` "Anselm" B\n```\nAnselm\n```\nB'
   );
 });
 
@@ -924,35 +924,35 @@ test("an inserted name has angle brackets escaped and unsafe names are never ins
 });
 
 test("e-mail addresses, www links, file paths and indented code are left alone", () => {
-  const pairs = [pair("Alain", "Bruno")];
-  assert.equal(rw("Alain.Dupont@x.test or Alain", pairs), "Alain.Dupont@x.test or Bruno");
-  assert.equal(rw("ask Alain@x.test then Alain", pairs), "ask Alain@x.test then Bruno");
-  assert.equal(rw("see www.x.test/Alain and Alain", pairs), "see www.x.test/Alain and Bruno");
+  const pairs = [pair("Anselm", "Bruno")];
+  assert.equal(rw("Anselm.Dupont@x.test or Anselm", pairs), "Anselm.Dupont@x.test or Bruno");
+  assert.equal(rw("ask Anselm@x.test then Anselm", pairs), "ask Anselm@x.test then Bruno");
+  assert.equal(rw("see www.x.test/Anselm and Anselm", pairs), "see www.x.test/Anselm and Bruno");
   assert.equal(
-    rw("in /Users/Alain/notes.md and Alain", pairs),
-    "in /Users/Alain/notes.md and Bruno"
+    rw("in /Users/Anselm/notes.md and Anselm", pairs),
+    "in /Users/Anselm/notes.md and Bruno"
   );
-  assert.equal(rw("in ~/Alain/x and Alain", pairs), "in ~/Alain/x and Bruno");
-  assert.equal(rw("in C:\\Users\\Alain\\x and Alain", pairs), "in C:\\Users\\Alain\\x and Bruno");
-  assert.equal(rw("and/or Alain/Dana", pairs), "and/or Bruno/Dana");
+  assert.equal(rw("in ~/Anselm/x and Anselm", pairs), "in ~/Anselm/x and Bruno");
+  assert.equal(rw("in C:\\Users\\Anselm\\x and Anselm", pairs), "in C:\\Users\\Anselm\\x and Bruno");
+  assert.equal(rw("and/or Anselm/Dana", pairs), "and/or Bruno/Dana");
   assert.equal(
-    rw("intro\n\n    Alain = 1\n    Alain = 2\n\nAlain", pairs),
-    "intro\n\n    Alain = 1\n    Alain = 2\n\nBruno"
+    rw("intro\n\n    Anselm = 1\n    Anselm = 2\n\nAnselm", pairs),
+    "intro\n\n    Anselm = 1\n    Anselm = 2\n\nBruno"
   );
-  assert.equal(rw("- item\n\n    Alain in a list\n", pairs), "- item\n\n    Bruno in a list\n");
-  assert.equal(rw("para\n    Alain continues", pairs), "para\n    Bruno continues");
+  assert.equal(rw("- item\n\n    Anselm in a list\n", pairs), "- item\n\n    Bruno in a list\n");
+  assert.equal(rw("para\n    Anselm continues", pairs), "para\n    Bruno continues");
 });
 
 test("SEC: long runs that resemble e-mails, paths and links finish inside the budget", () => {
   const shapes = [
-    `${"a".repeat(120000)} Alain ${"@a".repeat(30000)}`,
-    `${"/a".repeat(60000)} Alain ${"](a".repeat(30000)}`,
-    `${"    x\n\n".repeat(20000)}Alain ${"www.".repeat(20000)}`,
-    `${"a@b".repeat(40000)} Alain ${"~/".repeat(40000)}`,
+    `${"a".repeat(120000)} Anselm ${"@a".repeat(30000)}`,
+    `${"/a".repeat(60000)} Anselm ${"](a".repeat(30000)}`,
+    `${"    x\n\n".repeat(20000)}Anselm ${"www.".repeat(20000)}`,
+    `${"a@b".repeat(40000)} Anselm ${"~/".repeat(40000)}`,
   ];
   for (const text of shapes) {
     const { elapsedMs } = adversarialBudget(() =>
-      rewriteSpeakerNames(text, [pair("Alain", "Bruno")])
+      rewriteSpeakerNames(text, [pair("Anselm", "Bruno")])
     );
     assert.ok(elapsedMs < 500, `took ${elapsedMs}ms for ${text.slice(0, 20)}`);
   }

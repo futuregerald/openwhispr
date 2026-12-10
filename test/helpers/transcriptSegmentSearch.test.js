@@ -51,8 +51,8 @@ test("a keyword hit returns the segment with its speaker, note and timestamp", (
   const noteId = seedIndexedNote(
     dbm,
     [
-      { text: "we should revisit the pricing model", timestamp: 12, speaker: "speaker_0", speakerName: "Jorge" },
-      { text: "unrelated chatter", timestamp: 30, speaker: "speaker_1", speakerName: "Molly" },
+      { text: "we should revisit the pricing model", timestamp: 12, speaker: "speaker_0", speakerName: "Joaquin" },
+      { text: "unrelated chatter", timestamp: 30, speaker: "speaker_1", speakerName: "Mirela" },
     ],
     { title: "Pricing sync", originMs: origin }
   );
@@ -63,7 +63,7 @@ test("a keyword hit returns the segment with its speaker, note and timestamp", (
   assert.equal(hits[0].note_id, noteId);
   assert.equal(hits[0].note_title, "Pricing sync");
   assert.equal(hits[0].seq, 0);
-  assert.equal(hits[0].speaker_name, "Jorge");
+  assert.equal(hits[0].speaker_name, "Joaquin");
   assert.equal(hits[0].offset_ms, 12000);
   assert.equal(hits[0].started_at_ms, origin + 12000);
   assert.equal(hits[0].timestamp_kind, "absolute");
@@ -73,14 +73,14 @@ test("a keyword hit returns the segment with its speaker, note and timestamp", (
 test("the speaker filter narrows a keyword search", () => {
   const dbm = createDb();
   seedIndexedNote(dbm, [
-    { text: "budget concerns", timestamp: 0, speaker: "speaker_0", speakerName: "Jorge" },
-    { text: "budget approved", timestamp: 5, speaker: "speaker_1", speakerName: "Molly" },
+    { text: "budget concerns", timestamp: 0, speaker: "speaker_0", speakerName: "Joaquin" },
+    { text: "budget approved", timestamp: 5, speaker: "speaker_1", speakerName: "Mirela" },
   ]);
 
-  const hits = dbm.searchTranscriptSegments({ query: "budget", speaker: "Molly" });
+  const hits = dbm.searchTranscriptSegments({ query: "budget", speaker: "Mirela" });
 
   assert.equal(hits.length, 1);
-  assert.equal(hits[0].speaker_name, "Molly");
+  assert.equal(hits[0].speaker_name, "Mirela");
 });
 
 test("the note filter narrows a keyword search", () => {
@@ -191,17 +191,17 @@ test("a speaker filter alone pages through that speaker's segments in seq order"
       text: `line ${i}`,
       timestamp: i,
       speaker: i % 2 === 0 ? "speaker_0" : "speaker_1",
-      speakerName: i % 2 === 0 ? "Jorge" : "Molly",
+      speakerName: i % 2 === 0 ? "Joaquin" : "Mirela",
     }))
   );
 
-  const first = dbm.searchTranscriptSegments({ speaker: "Jorge", noteId, limit: 2, offset: 0 });
+  const first = dbm.searchTranscriptSegments({ speaker: "Joaquin", noteId, limit: 2, offset: 0 });
   assert.deepEqual(
     first.map((row) => row.seq),
     [0, 2]
   );
 
-  const second = dbm.searchTranscriptSegments({ speaker: "Jorge", noteId, limit: 2, offset: 2 });
+  const second = dbm.searchTranscriptSegments({ speaker: "Joaquin", noteId, limit: 2, offset: 2 });
   assert.deepEqual(
     second.map((row) => row.seq),
     [4]

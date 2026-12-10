@@ -32,7 +32,7 @@ test("folds segments the user had locked, because merging them was an explicit c
 });
 
 test("leaves every other speaker untouched, including the primary's own segments", () => {
-  const untouched = seg("a", "speaker_9", { speakerName: "Molly", speakerLocked: true });
+  const untouched = seg("a", "speaker_9", { speakerName: "Mirela", speakerLocked: true });
   const segments = [untouched, seg("b", "speaker_1")];
 
   const next = foldSpeakersInto(segments, "speaker_0", ["speaker_1"], "Kathy");

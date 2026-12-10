@@ -503,16 +503,16 @@ test("an action Topics lists that Commitments missed survives in Commitments", a
   const h = harness({
     reply: (prompt) => {
       if (prompt.includes(SECTION_MARKERS.generic_topics))
-        return "### Review\nAction Items: \\[ \\] **Alain:** review the data structure \\[01:35\\]";
+        return "### Review\nAction Items: \\[ \\] **Anselm:** review the data structure \\[01:35\\]";
       if (prompt.includes(COMMITMENT_MARKER))
         return "- [ ] **Dana:** send the retro — Friday — High";
       return undefined;
     },
   });
   const result = await runMeetingDebrief(h.options);
-  assert.ok(result.text.includes("- [ ] **Alain:** review the data structure [01:35]"));
+  assert.ok(result.text.includes("- [ ] **Anselm:** review the data structure [01:35]"));
   assert.equal(checkboxCount(result.text), 2);
-  assert.ok(result.text.indexOf("Alain") > result.text.indexOf("## Commitments"));
+  assert.ok(result.text.indexOf("Anselm") > result.text.indexOf("## Commitments"));
 });
 
 test("a duplicate commitment is written once and counted", async () => {

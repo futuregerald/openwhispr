@@ -26,7 +26,7 @@ test("resolveSpeaker ignores a placeholder speakerName and uses the mapping", ()
 
 test("resolveSpeaker falls back to the mapping when no speakerName is stored", () => {
   const seg = { speaker: "speaker_7" };
-  assert.equal(resolveSpeaker(seg, { speaker_7: "Molly" }), "Molly");
+  assert.equal(resolveSpeaker(seg, { speaker_7: "Mirela" }), "Mirela");
 });
 
 test("resolveSpeaker renders the mic speaker as You", () => {
@@ -70,12 +70,12 @@ test("formatMd renders participants from the stored displayName shape", () => {
     title: "Team Sync",
     created_at: "2026-09-21T16:29:36Z",
     participants: JSON.stringify([
-      { email: "molly@example.com", displayName: "Molly", responseStatus: "accepted", self: false },
-      { email: "mike@example.com", displayName: "Mike", responseStatus: "accepted", self: false },
+      { email: "mirela@example.com", displayName: "Mirela", responseStatus: "accepted", self: false },
+      { email: "milo@example.com", displayName: "Milo", responseStatus: "accepted", self: false },
     ]),
   };
   const md = formatMd(note, [{ speaker: "speaker_0", text: "Hi.", timestamp: 0 }], {});
-  assert.match(md, /\*\*Participants:\*\* Molly, Mike/);
+  assert.match(md, /\*\*Participants:\*\* Mirela, Milo/);
 });
 
 // The email local part rather than the whole address: formatMd is written automatically into
@@ -86,13 +86,13 @@ test("formatMd falls back to name then the email local part when displayName is 
     title: "Team Sync",
     created_at: "2026-09-21T16:29:36Z",
     participants: JSON.stringify([
-      { email: "molly@example.com", displayName: null },
+      { email: "mirela@example.com", displayName: null },
       { email: "legacy@example.com", name: "Legacy Shape" },
       { email: "bare@example.com", displayName: null },
     ]),
   };
   const md = formatMd(note, [{ speaker: "speaker_0", text: "Hi.", timestamp: 0 }], {});
-  assert.match(md, /\*\*Participants:\*\* molly, Legacy Shape, bare/);
+  assert.match(md, /\*\*Participants:\*\* mirela, Legacy Shape, bare/);
   assert.doesNotMatch(md, /@example\.com/, "a full address must not reach the mirror file");
 });
 
@@ -100,22 +100,22 @@ test("formatTxt renders the same participants line as formatMd", () => {
   const note = {
     title: "Team Sync",
     created_at: "2026-09-21T16:29:36Z",
-    participants: JSON.stringify([{ email: "molly@example.com", displayName: "Molly" }]),
+    participants: JSON.stringify([{ email: "mirela@example.com", displayName: "Mirela" }]),
   };
   const txt = formatTxt(note, [{ speaker: "speaker_0", text: "Hi.", timestamp: 0 }], {});
-  assert.match(txt, /Participants: Molly/);
+  assert.match(txt, /Participants: Mirela/);
 });
 
 test("a null entry does not silently empty the whole participants list", () => {
   const note = {
     title: "Team Sync",
     created_at: "2026-09-21T16:29:36Z",
-    participants: JSON.stringify([null, { email: "molly@example.com", displayName: "Molly" }]),
+    participants: JSON.stringify([null, { email: "mirela@example.com", displayName: "Mirela" }]),
   };
   const md = formatMd(note, [{ speaker: "speaker_0", text: "Hi.", timestamp: 0 }], {});
   assert.match(
     md,
-    /\*\*Participants:\*\* Molly/,
+    /\*\*Participants:\*\* Mirela/,
     "without optional chaining the map throws, catch {} swallows it, and the line vanishes"
   );
 });

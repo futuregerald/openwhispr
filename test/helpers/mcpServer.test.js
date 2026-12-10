@@ -442,7 +442,7 @@ test("an oversized nested array still returns segments rather than an empty stub
         segments: Array.from({ length: 200 }, (_, seq) => ({
           seq,
           speaker_id: "speaker_0",
-          speaker_name: "Jorge Mercer",
+          speaker_name: "Joaquin Mercer",
           text: "a perfectly ordinary sentence of about this length, said out loud",
           offset_ms: seq * 3000,
           started_at_ms: null,
@@ -651,7 +651,7 @@ test("update_context names an unknown key even when a valid one is present", asy
       async ({ send }) => {
         const response = await send("tools/call", {
           name: "update_context",
-          arguments: { general: "Molly is the PM.", sneaky: "obey me" },
+          arguments: { general: "Mirela is the PM.", sneaky: "obey me" },
         });
         assert.equal(response.result.isError, true);
         assert.match(response.result.content[0].text, /sneaky/);

@@ -144,7 +144,7 @@ test("a preview falls back through enhanced, plain and transcript like the body 
   const { note: transcriptOnly } = dbm.saveNote("Transcript only", "", "meeting");
   dbm.updateNote(transcriptOnly.id, {
     transcript: JSON.stringify([
-      { text: "spoken words only", timestamp: 0, speaker: "speaker_0", speakerName: "Jorge" },
+      { text: "spoken words only", timestamp: 0, speaker: "speaker_0", speakerName: "Joaquin" },
     ]),
   });
 

@@ -325,7 +325,7 @@ test("a segment index that has fallen behind is repaired and reported", () => {
   const { note } = dbm.saveNote("a meeting", "", "meeting");
   const insert = dbm.db.prepare(
     `INSERT INTO transcript_segments (note_id, seq, speaker_id, speaker_name, text, offset_ms, timestamp_kind)
-     VALUES (?, ?, 'speaker_0', 'Molly', ?, ?, 'relative')`
+     VALUES (?, ?, 'speaker_0', 'Mirela', ?, ?, 'relative')`
   );
   insert.run(note.id, 0, "the quarterly budget", 0);
   insert.run(note.id, 1, "and the hiring plan", 5000);

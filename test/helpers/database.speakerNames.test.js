@@ -89,7 +89,7 @@ test("setSpeakerMapping records the label the notes were written with before it 
   const dbm = createDb();
   const id = seedNote(dbm);
   const seen = listen(dbm);
-  dbm.setSpeakerMapping(id, "speaker_1", null, "Alain", { origin: "manual" });
+  dbm.setSpeakerMapping(id, "speaker_1", null, "Anselm", { origin: "manual" });
   assert.deepEqual(labelsOf(dbm, id), ["Speaker 1", "Speaker 2"]);
   assert.deepEqual(seen, [], "the event waits for the surrounding code to finish");
   await tick();
@@ -98,15 +98,15 @@ test("setSpeakerMapping records the label the notes were written with before it 
 
 test("removeSpeakerMapping records the mapped label before it disappears", async () => {
   const dbm = createDb();
-  const id = seedNote(dbm, { enhanced: "Alain agreed." });
+  const id = seedNote(dbm, { enhanced: "Anselm agreed." });
   dbm.db
     .prepare(
-      "INSERT INTO speaker_mappings (note_id, speaker_id, display_name, origin) VALUES (?, 'speaker_1', 'Alain', 'manual')"
+      "INSERT INTO speaker_mappings (note_id, speaker_id, display_name, origin) VALUES (?, 'speaker_1', 'Anselm', 'manual')"
     )
     .run(id);
   const seen = listen(dbm);
   dbm.removeSpeakerMapping(id, "speaker_1");
-  assert.deepEqual(labelsOf(dbm, id), ["Speaker 1", "Alain"]);
+  assert.deepEqual(labelsOf(dbm, id), ["Speaker 1", "Anselm"]);
   await tick();
   assert.deepEqual(seen, [id]);
 });
@@ -115,7 +115,7 @@ test("updateNote with a transcript captures first and emits after", async () => 
   const dbm = createDb();
   const id = seedNote(dbm);
   const seen = listen(dbm);
-  const folded = TRANSCRIPT.map((s) => ({ ...s, speaker: "speaker_0", speakerName: "Alain" }));
+  const folded = TRANSCRIPT.map((s) => ({ ...s, speaker: "speaker_0", speakerName: "Anselm" }));
   dbm.updateNote(id, { transcript: JSON.stringify(folded) });
   assert.deepEqual(labelsOf(dbm, id), ["Speaker 1", "Speaker 2"]);
   await tick();
@@ -145,18 +145,18 @@ test("updateNoteTranscriptKeepingUpdatedAt captures first and emits after", asyn
 test("a rename through renameNoteSpeaker leaves the record at the pre-rename labels", async () => {
   const dbm = createDb();
   const id = seedNote(dbm);
-  dbm.renameNoteSpeaker(id, "speaker_1", "Alain");
+  dbm.renameNoteSpeaker(id, "speaker_1", "Anselm");
   assert.deepEqual(labelsOf(dbm, id), ["Speaker 1", "Speaker 2"]);
 });
 
 test("mergeSpeakerProfiles captures each relabelled note first and emits for each", async () => {
   const dbm = createDb();
-  const a = seedNote(dbm, { enhanced: "Jorge Mercer said." });
+  const a = seedNote(dbm, { enhanced: "Joaquin Mercer said." });
   const b = seedNote(dbm, { enhanced: "J. Mercer said." });
   const embedding = Buffer.from(new Float32Array([1, 0, 0]).buffer);
-  const winner = dbm.upsertSpeakerProfile("Jorge Mercer", null, embedding);
+  const winner = dbm.upsertSpeakerProfile("Joaquin Mercer", null, embedding);
   const loser = dbm.upsertSpeakerProfile("J. Mercer", null, embedding);
-  dbm.setSpeakerMapping(a, "speaker_0", winner.id, "Jorge Mercer", { origin: "manual" });
+  dbm.setSpeakerMapping(a, "speaker_0", winner.id, "Joaquin Mercer", { origin: "manual" });
   dbm.setSpeakerMapping(b, "speaker_0", loser.id, "J. Mercer", { origin: "manual" });
   await tick();
   dbm.db.prepare("UPDATE notes SET enhanced_speaker_names = NULL").run();
@@ -169,33 +169,33 @@ test("mergeSpeakerProfiles captures each relabelled note first and emits for eac
 
 test("renameSpeakerProfileEverywhere captures every target first and emits for each", async () => {
   const dbm = createDb();
-  const a = seedNote(dbm, { enhanced: "Jorge said." });
-  const b = seedNote(dbm, { enhanced: "Jorge said." });
+  const a = seedNote(dbm, { enhanced: "Joaquin said." });
+  const b = seedNote(dbm, { enhanced: "Joaquin said." });
   const embedding = Buffer.from(new Float32Array([1, 0, 0]).buffer);
-  const profile = dbm.upsertSpeakerProfile("Jorge", null, embedding);
-  dbm.setSpeakerMapping(a, "speaker_0", profile.id, "Jorge", { origin: "manual" });
-  dbm.setSpeakerMapping(b, "speaker_0", profile.id, "Jorge", { origin: "manual" });
+  const profile = dbm.upsertSpeakerProfile("Joaquin", null, embedding);
+  dbm.setSpeakerMapping(a, "speaker_0", profile.id, "Joaquin", { origin: "manual" });
+  dbm.setSpeakerMapping(b, "speaker_0", profile.id, "Joaquin", { origin: "manual" });
   await tick();
   dbm.db.prepare("UPDATE notes SET enhanced_speaker_names = NULL").run();
   const seen = listen(dbm);
-  dbm.renameSpeakerProfileEverywhere(profile.id, "Jorge Mercer");
-  assert.deepEqual(labelsOf(dbm, a), ["Jorge", "Speaker 2"]);
-  assert.deepEqual(labelsOf(dbm, b), ["Jorge", "Speaker 2"]);
+  dbm.renameSpeakerProfileEverywhere(profile.id, "Joaquin Mercer");
+  assert.deepEqual(labelsOf(dbm, a), ["Joaquin", "Speaker 2"]);
+  assert.deepEqual(labelsOf(dbm, b), ["Joaquin", "Speaker 2"]);
   await tick();
   assert.deepEqual([...seen].sort(), [a, b].sort());
 });
 
 test("a rolled-back profile rename leaves no record behind", async () => {
   const dbm = createDb();
-  const a = seedNote(dbm, { enhanced: "Jorge said." });
+  const a = seedNote(dbm, { enhanced: "Joaquin said." });
   const embedding = Buffer.from(new Float32Array([1, 0, 0]).buffer);
-  const profile = dbm.upsertSpeakerProfile("Jorge", null, embedding);
-  dbm.setSpeakerMapping(a, "speaker_0", profile.id, "Jorge", { origin: "manual" });
+  const profile = dbm.upsertSpeakerProfile("Joaquin", null, embedding);
+  dbm.setSpeakerMapping(a, "speaker_0", profile.id, "Joaquin", { origin: "manual" });
   dbm.db.prepare("UPDATE notes SET enhanced_speaker_names = NULL").run();
   dbm._renameSpeakerInTranscript = () => {
     throw new Error("disk full");
   };
-  assert.throws(() => dbm.renameSpeakerProfileEverywhere(profile.id, "Jorge Mercer"), /disk full/);
+  assert.throws(() => dbm.renameSpeakerProfileEverywhere(profile.id, "Joaquin Mercer"), /disk full/);
   assert.equal(row(dbm, a).enhanced_speaker_names, null);
 });
 
@@ -203,7 +203,7 @@ test("a note with no notes and no AI title gets no record but still emits", asyn
   const dbm = createDb();
   const id = seedNote(dbm, { enhanced: "" });
   const seen = listen(dbm);
-  dbm.setSpeakerMapping(id, "speaker_1", null, "Alain", { origin: "manual" });
+  dbm.setSpeakerMapping(id, "speaker_1", null, "Anselm", { origin: "manual" });
   assert.equal(row(dbm, id).enhanced_speaker_names, null);
   await tick();
   assert.deepEqual(seen, [id]);
@@ -213,7 +213,7 @@ test("a note with only an AI title is captured", () => {
   const dbm = createDb();
   const id = seedNote(dbm, { enhanced: "" });
   dbm.setTitleGeneratedHash(id, "deadbeef");
-  dbm.setSpeakerMapping(id, "speaker_1", null, "Alain", { origin: "manual" });
+  dbm.setSpeakerMapping(id, "speaker_1", null, "Anselm", { origin: "manual" });
   assert.deepEqual(labelsOf(dbm, id), ["Speaker 1", "Speaker 2"]);
 });
 
@@ -222,7 +222,7 @@ test("an existing valid record is never overwritten by the lazy capture", () => 
   const id = seedNote(dbm);
   const record = { v: 1, next: 5, names: [{ ids: [4], label: "Old", anchors: [[1, "hello"]] }] };
   dbm.setNoteSpeakerNames(id, record);
-  dbm.setSpeakerMapping(id, "speaker_1", null, "Alain", { origin: "manual" });
+  dbm.setSpeakerMapping(id, "speaker_1", null, "Anselm", { origin: "manual" });
   assert.deepEqual(recordOf(dbm, id), record);
 });
 
@@ -230,7 +230,7 @@ test("an invalid stored record is recaptured", () => {
   const dbm = createDb();
   const id = seedNote(dbm);
   dbm.db.prepare("UPDATE notes SET enhanced_speaker_names = 'garbage' WHERE id = ?").run(id);
-  dbm.setSpeakerMapping(id, "speaker_1", null, "Alain", { origin: "manual" });
+  dbm.setSpeakerMapping(id, "speaker_1", null, "Anselm", { origin: "manual" });
   assert.deepEqual(labelsOf(dbm, id), ["Speaker 1", "Speaker 2"]);
 });
 
@@ -238,7 +238,7 @@ test("a failing capture never fails the rename", () => {
   const dbm = createDb();
   const id = seedNote(dbm);
   dbm.db.prepare("UPDATE notes SET transcript = '[{not json' WHERE id = ?").run(id);
-  const result = dbm.setSpeakerMapping(id, "speaker_1", null, "Alain", { origin: "manual" });
+  const result = dbm.setSpeakerMapping(id, "speaker_1", null, "Anselm", { origin: "manual" });
   assert.equal(result.success, true);
 });
 
@@ -250,7 +250,7 @@ test("a throwing listener does not break the others or the write", async () => {
     throw new Error("boom");
   });
   dbm.onSpeakerLabelsChanged((noteId) => seen.push(noteId));
-  dbm.setSpeakerMapping(id, "speaker_1", null, "Alain", { origin: "manual" });
+  dbm.setSpeakerMapping(id, "speaker_1", null, "Anselm", { origin: "manual" });
   await tick();
   assert.deepEqual(seen, [id]);
 });
@@ -261,7 +261,7 @@ test("an unsubscribed listener hears nothing", async () => {
   const seen = [];
   const off = dbm.onSpeakerLabelsChanged((noteId) => seen.push(noteId));
   off();
-  dbm.setSpeakerMapping(id, "speaker_1", null, "Alain", { origin: "manual" });
+  dbm.setSpeakerMapping(id, "speaker_1", null, "Anselm", { origin: "manual" });
   await tick();
   assert.deepEqual(seen, []);
 });
@@ -270,7 +270,7 @@ test("the emit is skipped once the database is closed", async () => {
   const dbm = createDb();
   const id = seedNote(dbm);
   const seen = listen(dbm);
-  dbm.setSpeakerMapping(id, "speaker_1", null, "Alain", { origin: "manual" });
+  dbm.setSpeakerMapping(id, "speaker_1", null, "Anselm", { origin: "manual" });
   dbm.db.close();
   dbm.db = null;
   await tick();
@@ -280,10 +280,10 @@ test("the emit is skipped once the database is closed", async () => {
 test("writeRetranscribedTranscript re-anchors the record by speaker id in one write", () => {
   const dbm = createDb();
   const id = seedNote(dbm);
-  dbm.setSpeakerMapping(id, "speaker_1", null, "Alain", { origin: "manual" });
+  dbm.setSpeakerMapping(id, "speaker_1", null, "Anselm", { origin: "manual" });
   const fresh = [
     { text: "brand new words", timestamp: 40, speaker: "speaker_0" },
-    { text: "other new words", timestamp: 41, speaker: "speaker_1", speakerName: "Alain" },
+    { text: "other new words", timestamp: 41, speaker: "speaker_1", speakerName: "Anselm" },
   ];
   dbm.writeRetranscribedTranscript(id, JSON.stringify(fresh), { retranscribe_outcome: "ok" });
   const record = recordOf(dbm, id);

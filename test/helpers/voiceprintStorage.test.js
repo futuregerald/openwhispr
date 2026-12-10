@@ -350,12 +350,12 @@ test("the database no longer reuses a profile just because the name matches", ()
 test("merging profiles moves the loser's samples to the winner and rebuilds it", () => {
   const db = freshDatabase();
   const notes = [insertNote(db), insertNote(db), insertNote(db)];
-  let winner = db.upsertSpeakerProfile("Jorge", null, vec([1, 0]), null, {
+  let winner = db.upsertSpeakerProfile("Joaquin", null, vec([1, 0]), null, {
     durationS: 10,
     noteId: notes[0],
     speakerId: "s",
   });
-  winner = db.upsertSpeakerProfile("Jorge", null, vec([1, 0]), winner.id, {
+  winner = db.upsertSpeakerProfile("Joaquin", null, vec([1, 0]), winner.id, {
     durationS: 10,
     noteId: notes[1],
     speakerId: "s",
@@ -681,7 +681,7 @@ test("a 1:1 auto-label reaches the attendee's existing profile and records speec
 test("merging two profiles that both hold the same speaker keeps one sample for it", () => {
   const db = freshDatabase();
   const noteId = insertNote(db);
-  const winner = db.upsertSpeakerProfile("Jorge", null, vec([1, 0]), null, {
+  const winner = db.upsertSpeakerProfile("Joaquin", null, vec([1, 0]), null, {
     durationS: 10,
     noteId,
     speakerId: "speaker_0",

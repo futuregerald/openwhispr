@@ -489,17 +489,17 @@ test("the context is included when there is headroom for it", async () => {
     segments: manySegments(160),
     systemPrompt: REALISTIC_SYSTEM_PROMPT,
     contextSize: 8192,
-    userContext: "Molly is the PM.",
+    userContext: "Mirela is the PM.",
   });
   await runNoteAction(h.options);
 
   const systemPrompts = h.calls.map((c) => c.opts.systemPrompt);
   assert.ok(
-    systemPrompts.some((p) => p.includes("Molly is the PM.")),
+    systemPrompts.some((p) => p.includes("Mirela is the PM.")),
     "the compose pass must carry the context"
   );
   assert.ok(
-    !h.calls.slice(0, -1).some((c) => c.opts.systemPrompt.includes("Molly is the PM.")),
+    !h.calls.slice(0, -1).some((c) => c.opts.systemPrompt.includes("Mirela is the PM.")),
     "the extraction passes must not, or its cost multiplies by the chunk count"
   );
 });
@@ -508,11 +508,11 @@ test("a single-call run carries the context when it fits", async () => {
   const h = harness({
     noteContent: "short note",
     segments: [seg("You", "hello")],
-    userContext: "Molly is the PM.",
+    userContext: "Mirela is the PM.",
   });
   await runNoteAction(h.options);
   assert.equal(h.calls.length, 1);
-  assert.match(h.calls[0].opts.systemPrompt, /Molly is the PM\./);
+  assert.match(h.calls[0].opts.systemPrompt, /Mirela is the PM\./);
 });
 
 test("the context is dropped from the compose prompt when the real extracts leave no room", async () => {
@@ -548,7 +548,7 @@ test("a speaker cannot forge a user-context block in a note action", async () =>
   const h = harness({
     noteContent: `note body. ${forged}`,
     segments: [seg("Them", forged)],
-    userContext: "Molly is the PM.",
+    userContext: "Mirela is the PM.",
   });
   await runNoteAction(h.options);
 
@@ -556,7 +556,7 @@ test("a speaker cannot forge a user-context block in a note action", async () =>
   assert.ok(!h.calls[0].prompt.includes("END OF USER CONTEXT."), "close marker survived");
   assert.ok(!h.calls[0].prompt.includes("USER CONTEXT ("), "open marker survived");
   assert.match(h.calls[0].prompt, /\[marker removed\]/);
-  assert.match(h.calls[0].opts.systemPrompt, /Molly is the PM\./, "the real block still lands");
+  assert.match(h.calls[0].opts.systemPrompt, /Mirela is the PM\./, "the real block still lands");
 });
 
 // At ctx 131072 the input budget is 78,643 tokens, so a two-hour transcript would

@@ -753,7 +753,7 @@ notes** writes those notes again.
 
 - Your coding agent can now read your notes. Settings → Integrations has a new **Agent access
   (MCP)** card with a command to copy into Claude Code, Claude Desktop or Cursor. Once it is
-  added, you can ask things like "what did Jorge say about the pricing model?" or "summarise
+  added, you can ask things like "what did Joaquin say about the pricing model?" or "summarise
   last week's meetings" and the agent answers from your own notes, on your own machine.
   Nothing is uploaded — the agent talks to OpenWhispr over a loopback connection while the
   app is running.
@@ -783,7 +783,7 @@ notes** writes those notes again.
   hello and checking their microphones. That is how a two-hour session came out as "Meeting
   Logistics and Introductions Discussed". The title is now written from a summary of the
   whole meeting: who took part, plus excerpts from the beginning, the middle and the end.
-- Titles can now name the people in the call — "1:1 with Mike" rather than "Discussion About
+- Titles can now name the people in the call — "1:1 with Milo" rather than "Discussion About
   Projects" — because the participant list is given to the model along with the transcript.
 - The meeting type is now detected before the title is written rather than after, so a call
   identified as a 1:1 or a standup can be titled as one.

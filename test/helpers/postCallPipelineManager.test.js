@@ -328,7 +328,7 @@ test("STEP_ORDER puts classify before title, so the title knows the type", async
       .map((e) => `${e.step}:${e.status}`);
 
     // Classification has to be settled before the title is written, or the
-    // title can never say "1:1 with Mike".
+    // title can never say "1:1 with Milo".
     const classifyComplete = steps.findIndex((s) => s.startsWith("classify:"));
     const titleRunning = steps.indexOf("title:running");
     const notesRunning = steps.indexOf("notes:running");
@@ -1224,7 +1224,7 @@ function captureCalls(mocks) {
   const calls = [];
   mocks.inference.processText = async (text, opts) => {
     calls.push({ text, opts });
-    if (isTitlePrompt(opts.systemPrompt)) return "1:1 with Mike";
+    if (isTitlePrompt(opts.systemPrompt)) return "1:1 with Milo";
     if (isClassifyPrompt(opts.systemPrompt)) return "none";
     return "## Summary\nTest notes";
   };
@@ -1273,7 +1273,7 @@ test("the title prompt is told who was in the room", async () => {
   const { PostCallPipelineManager } = await import("../../src/helpers/postCallPipelineManager.js");
   const mocks = titleMocks(createMocks);
   mocks.databaseManager.getSpeakerMappings = () => [
-    { speaker_id: "speaker_0", display_name: "Mike" },
+    { speaker_id: "speaker_0", display_name: "Milo" },
   ];
   const { titleCall } = captureCalls(mocks);
 
@@ -1288,7 +1288,7 @@ test("the title prompt is told who was in the room", async () => {
     assert.match(
       call.text,
       /Participants:/,
-      'the digest carries no participant roster, so the model cannot write "1:1 with Mike"'
+      'the digest carries no participant roster, so the model cannot write "1:1 with Milo"'
     );
   } finally {
     delete process.env.NOTE_FORMATTING_PROVIDER;
@@ -1327,7 +1327,7 @@ test("classify runs before title, so the title knows the meeting type", async ()
   const calls = [];
   mocks.inference.processText = async (text, opts) => {
     calls.push({ text, opts, classifiedByNow: classified });
-    if (isTitlePrompt(opts.systemPrompt)) return "1:1 with Mike";
+    if (isTitlePrompt(opts.systemPrompt)) return "1:1 with Milo";
     if (isClassifyPrompt(opts.systemPrompt)) return "7";
     return "## Summary\nTest notes";
   };
@@ -1445,7 +1445,7 @@ test("the classify keyword fallback still matches a keyword spoken late in the m
   mocks.inference.processText = async (text, opts) => {
     // The LLM classifier declines, so the keyword fallback decides.
     if (isClassifyPrompt(opts.systemPrompt)) return "none";
-    if (isTitlePrompt(opts.systemPrompt)) return "1:1 with Mike";
+    if (isTitlePrompt(opts.systemPrompt)) return "1:1 with Milo";
     return "## Summary\nTest notes";
   };
 
@@ -1596,7 +1596,7 @@ test("a title that overruns the local context retries instead of killing the not
         err.code = "LOCAL_CONTEXT_EXCEEDED";
         throw err;
       }
-      return "1:1 with Mike";
+      return "1:1 with Milo";
     }
     if (isClassifyPrompt(opts.systemPrompt)) return "none";
     return "## Summary\nTest notes";
@@ -1622,7 +1622,7 @@ test("a title that overruns the local context retries instead of killing the not
       titleAttempts[1].text.length < titleAttempts[0].text.length,
       "the retry resent a prompt no smaller than the one that was just refused"
     );
-    assert.equal(writes.find((w) => w.title !== undefined)?.title, "1:1 with Mike");
+    assert.equal(writes.find((w) => w.title !== undefined)?.title, "1:1 with Milo");
     // Whether the notes then SUCCEED is the notes path's own business -- at a
     // 2048 context it refuses a transcript this long, and did so before this
     // change. What matters here is that run() reached the step at all rather
@@ -2536,7 +2536,7 @@ async function runMovedOn(mocks) {
 }
 
 test("a rename that lands mid-generation costs no second model run and is applied by the name sync", async () => {
-  const mocks = movedOnMocks((segments) => segments.map((s) => ({ ...s, speakerName: "Molly" })));
+  const mocks = movedOnMocks((segments) => segments.map((s) => ({ ...s, speakerName: "Mirela" })));
   const scheduled = await runMovedOn(mocks);
   assert.deepEqual(scheduled, [], "a change of name must not schedule a regeneration");
   assert.deepEqual(mocks.syncRequests, [1]);
@@ -3842,12 +3842,12 @@ test("I1: a rename that lands while the title is generated ends up in the stored
   const { digestGeneratedNotes } = require("../../src/helpers/generatedNotesDigest");
   const scenario = renameDuringTitle({
     titleFromModel: "Call with Speaker 2",
-    mappingsAfter: [{ speaker_id: "speaker_1", display_name: "Alain" }],
+    mappingsAfter: [{ speaker_id: "speaker_1", display_name: "Anselm" }],
   });
   await runTitleScenario(scenario, (manager) => manager.run(1, { fromStep: "title" }));
   const titleWrite = scenario.writes.find((w) => w.title !== undefined);
-  assert.equal(titleWrite.title, "Call with Alain");
-  assert.equal(scenario.stamps[0], digestGeneratedNotes("Call with Alain"));
+  assert.equal(titleWrite.title, "Call with Anselm");
+  assert.equal(scenario.stamps[0], digestGeneratedNotes("Call with Anselm"));
 });
 
 test("I1: the single-step title path applies a rename that landed during generation too", async () => {

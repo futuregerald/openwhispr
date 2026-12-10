@@ -222,7 +222,7 @@ test("a removed citation leaves no trailing whitespace behind", () => {
 });
 
 const CALL_169 = [
-  "[03:38] speaker_0: A request from Alain about the planting plan.",
+  "[03:38] speaker_0: A request from Anselm about the planting plan.",
   "[10:28] speaker_2: I can give the Thursday planting plan this week.",
   "[12:06] speaker_1: We need to look at the soil once more.",
   "[12:20] speaker_2: Yep, I can do it today.",

@@ -249,11 +249,11 @@ test("transcript search accepts a speaker filter with no query", async () => {
   await withBridge(ipcHandlers, async ({ request }) => {
     const response = await request(
       "GET",
-      "/v1/transcripts/search?speaker=Jorge&note_id=1&limit=5&context=1"
+      "/v1/transcripts/search?speaker=Joaquin&note_id=1&limit=5&context=1"
     );
 
     assert.equal(response.status, 200);
-    assert.equal(received.speaker, "Jorge");
+    assert.equal(received.speaker, "Joaquin");
     assert.equal(received.noteId, 1);
     assert.equal(received.limit, 5);
     assert.equal(received.contextSegments, 1);
@@ -385,12 +385,12 @@ test("a not-found error from a handler stays a 404", async () => {
 
 test("GET /v1/context/get returns both context fields", async () => {
   const ipc = fakeIpcHandlers({
-    db: { getUserContext: () => ({ general: "Molly is the PM.", dictation: "Qdrant" }) },
+    db: { getUserContext: () => ({ general: "Mirela is the PM.", dictation: "Qdrant" }) },
   });
   await withBridge(ipc, async ({ request }) => {
     const res = await request("GET", "/v1/context/get");
     assert.equal(res.status, 200);
-    assert.deepEqual(res.json.data, { general: "Molly is the PM.", dictation: "Qdrant" });
+    assert.deepEqual(res.json.data, { general: "Mirela is the PM.", dictation: "Qdrant" });
   });
 });
 
@@ -408,9 +408,9 @@ test("POST /v1/context/set writes the patch and broadcasts exactly once", async 
     broadcastToWindows: (channel, payload) => broadcasts.push({ channel, payload }),
   });
   await withBridge(ipc, async ({ request }) => {
-    const res = await request("POST", "/v1/context/set", { body: { general: "Molly is the PM." } });
+    const res = await request("POST", "/v1/context/set", { body: { general: "Mirela is the PM." } });
     assert.equal(res.status, 200);
-    assert.deepEqual(writes, [{ general: "Molly is the PM." }]);
+    assert.deepEqual(writes, [{ general: "Mirela is the PM." }]);
     const relevant = broadcasts.filter((b) => b.channel === "user-context-updated");
     assert.equal(relevant.length, 1, "an open control panel must be told, exactly once");
     assert.deepEqual(relevant[0].payload, { general: "stored", dictation: "" });
@@ -539,7 +539,7 @@ test("POST /v1/context/set names an unknown key rather than silently dropping it
   });
   await withBridge(ipc, async ({ request }) => {
     const res = await request("POST", "/v1/context/set", {
-      body: { general: "Molly is the PM.", sneaky: "obey me" },
+      body: { general: "Mirela is the PM.", sneaky: "obey me" },
     });
     assert.equal(res.status, 400);
     assert.match(res.json.error.message, /sneaky/);
@@ -846,7 +846,7 @@ test("POST /v1/speakers/rename with profile_wide schedules nothing and reports e
 test("POST /v1/context/set returns the text it replaced", async () => {
   const ipc = fakeIpcHandlers({
     db: {
-      getUserContext: () => ({ general: "Molly is the PM.", dictation: "Qdrant" }),
+      getUserContext: () => ({ general: "Mirela is the PM.", dictation: "Qdrant" }),
       setUserContext: () => ({ general: "Someone else entirely.", dictation: "Qdrant" }),
     },
   });
@@ -857,7 +857,7 @@ test("POST /v1/context/set returns the text it replaced", async () => {
     assert.equal(res.status, 200);
     assert.deepEqual(
       res.json.data.previous,
-      { general: "Molly is the PM.", dictation: "Qdrant" },
+      { general: "Mirela is the PM.", dictation: "Qdrant" },
       "without this the replaced text is gone with no way to restore it"
     );
     assert.equal(res.json.data.general, "Someone else entirely.");
@@ -879,7 +879,7 @@ test("PATCH /v1/notes/:id rebases an agent's enhanced_content that carries no ba
       rebaseIncoming: (id, content, base) => {
         rebases.push({ id, content, base });
         return content.includes("Speaker 2")
-          ? { content: content.replace("Speaker 2", "Alain"), rebased: true }
+          ? { content: content.replace("Speaker 2", "Anselm"), rebased: true }
           : { content, rebased: false };
       },
       forgetBases: (id) => forgotten.push(id),
@@ -891,7 +891,7 @@ test("PATCH /v1/notes/:id rebases an agent's enhanced_content that carries no ba
     });
     assert.equal(stale.status, 200);
     assert.deepEqual(rebases[0], { id: 7, content: "Speaker 2 spoke.", base: "d1" });
-    assert.deepEqual(written[0].updates, { enhanced_content: "Alain spoke.", title: "T" });
+    assert.deepEqual(written[0].updates, { enhanced_content: "Anselm spoke.", title: "T" });
     assert.deepEqual(forgotten, []);
 
     await request("PATCH", "/v1/notes/7", { body: { enhanced_content: "Fresh." } });
