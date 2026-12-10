@@ -20,6 +20,7 @@ export const webSearchTool: ToolDefinition = {
     additionalProperties: false,
   },
   readOnly: true,
+  requiresConfirmation: true,
 
   async execute(args: Record<string, unknown>): Promise<ToolResult> {
     const query = args.query as string;

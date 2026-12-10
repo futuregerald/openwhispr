@@ -82,9 +82,13 @@ class JobStore {
       payload = {};
     }
 
-    this.db
-      .prepare("UPDATE jobs SET payload = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
-      .run(JSON.stringify({ ...payload, ...extraPayload }), existing.id);
+    this.db.prepare("UPDATE jobs SET payload = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(
+      JSON.stringify({
+        ...payload,
+        ...(typeof extraPayload === "function" ? extraPayload(payload) : extraPayload),
+      }),
+      existing.id
+    );
     return true;
   }
 

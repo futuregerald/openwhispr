@@ -70,9 +70,7 @@ export default function PostCallPipelineIndicator({
             : t("pipeline.error", { step: stepLabel })
           : t("pipeline.processing", { step: displayLabel })}
       </span>
-      {!isError && (
-        <span className="text-muted-foreground tabular-nums">{elapsed}s</span>
-      )}
+      {!isError && <span className="text-muted-foreground tabular-nums">{elapsed}s</span>}
       {count > 1 && (
         <span className="text-muted-foreground">
           +{count - 1} {t("pipeline.queued")}

@@ -360,18 +360,28 @@ contextBridge.exposeInMainWorld("electronAPI", {
 
   // Post-call pipeline
   getPipelineStatus: () => ipcRenderer.invoke("get-pipeline-status"),
-  retryPipelineStep: (noteId, fromStep) =>
-    ipcRenderer.invoke("retry-pipeline-step", noteId, fromStep),
+  retryPipelineStep: (noteId, fromStep, options) =>
+    ipcRenderer.invoke("retry-pipeline-step", noteId, fromStep, options),
   getNoteRetrySteps: (noteIds) => ipcRenderer.invoke("get-note-retry-steps", noteIds),
   scanNoteCallBoundaries: (noteId) => ipcRenderer.invoke("scan-note-call-boundaries", noteId),
-  splitNoteCalls: (noteId) => ipcRenderer.invoke("split-note-calls", noteId),
+  splitNoteCalls: (noteId, cuts, options) =>
+    ipcRenderer.invoke("split-note-calls", noteId, cuts, options),
+  splitReviewStart: (noteId) => ipcRenderer.invoke("split-review-start", noteId),
+  splitReviewCheck: (reviewId, lineIndex) =>
+    ipcRenderer.invoke("split-review-check", reviewId, lineIndex),
+  splitReviewCancel: (reviewId) => ipcRenderer.invoke("split-review-cancel", reviewId),
+  splitReviewStop: (reviewId) => ipcRenderer.invoke("split-review-stop", reviewId),
+  splitReviewResume: (reviewId) => ipcRenderer.invoke("split-review-resume", reviewId),
+  onSplitReviewProgress: registerListener(
+    "split-review-progress",
+    (callback) => (_event, data) => callback(data)
+  ),
   splitNoteAtLine: (noteId, lineIndex, titles, expectedText) =>
     ipcRenderer.invoke("split-note-at-line", noteId, lineIndex, titles, expectedText),
   dismissNoteCallSplit: (noteId) => ipcRenderer.invoke("dismiss-note-call-split", noteId),
   reprocessAllMeetings: () => ipcRenderer.invoke("reprocess-all-meetings"),
   regenerateNotes: (noteId, meetingTypeId) =>
     ipcRenderer.invoke("regenerate-notes", noteId, meetingTypeId),
-  scheduleNotesRegeneration: (noteId) => ipcRenderer.invoke("schedule-notes-regeneration", noteId),
   onPostCallPipelineStatus: registerListener(
     "post-call-pipeline-status",
     (callback) => (_event, data) => callback(data)
@@ -388,7 +398,6 @@ contextBridge.exposeInMainWorld("electronAPI", {
 
   // Pipeline settings
   setAutoPostCallPipeline: (enabled) => ipcRenderer.invoke("set-auto-post-call-pipeline", enabled),
-  setAutoRegenerateNotes: (enabled) => ipcRenderer.invoke("set-auto-regenerate-notes", enabled),
   syncNoteFormattingConfig: (config) => ipcRenderer.invoke("sync-note-formatting-config", config),
   onNoteFormattingAutoConfigured: registerListener("note-formatting-auto-configured"),
 

@@ -81,6 +81,9 @@ import { useNotesOnboarding } from "../../hooks/useNotesOnboarding";
 import NotesOnboarding from "./NotesOnboarding";
 import { isRegenerableNoteTitle } from "../../helpers/regenerableNoteTitle";
 import { createNoteSaveQueue } from "../../helpers/noteSaveQueue";
+import { meetingIdsOfKey, meetingStateKeyOf } from "../../helpers/meetingStateKey";
+import { createEnhancedBaseTracker } from "../../helpers/enhancedBaseTracker";
+import { usePostCallPipelineStore } from "../../stores/postCallPipelineStore";
 
 type NoteUpdateFields = Parameters<typeof window.electronAPI.updateNote>[1];
 
@@ -125,16 +128,21 @@ export default function PersonalNotesView({
   const [newNoteFolderId, setNewNoteFolderId] = useState<string>("");
   const [isCreatingNewNoteFolder, setIsCreatingNewNoteFolder] = useState(false);
   const [newNoteFolderName, setNewNoteFolderName] = useState("");
+  const enhancedBase = useMemo(() => createEnhancedBaseTracker(), []);
   const saveQueue = useMemo(
     () =>
       createNoteSaveQueue<NoteUpdateFields>({
         write: async (noteId, fields) => {
           setIsSaving(true);
           try {
-            const result = await window.electronAPI.updateNote(noteId, fields);
+            const result = await window.electronAPI.updateNote(
+              noteId,
+              enhancedBase.stamp(noteId, fields)
+            );
             if (!result || result.success === false) {
               throw new Error("Note update was not applied");
             }
+            enhancedBase.settle(noteId, fields.enhanced_content, result.note);
           } finally {
             setIsSaving(false);
           }
@@ -142,7 +150,7 @@ export default function PersonalNotesView({
         delayMs: 1000,
         onError: (err) => logger.warn("Failed to save note", { error: err.message }, "notes"),
       }),
-    []
+    [enhancedBase]
   );
   const activeNoteRef = useRef<number | null>(null);
   const linkedStartInFlightRef = useRef(false);
@@ -247,36 +255,46 @@ export default function PersonalNotesView({
   // which is in-memory and therefore blank for every run that failed while this
   // window was closed -- which is exactly the set of notes worth retrying.
   const [retrySteps, setRetrySteps] = useState<Record<number, string | null>>({});
+  const [awaitingSplit, setAwaitingSplit] = useState<Record<number, boolean>>({});
+  const pipelineEntries = usePostCallPipelineStore((state) => state.activePipelines);
 
   // Keyed on the ids rather than on `notes`, which is a fresh array on every
   // render — depending on it directly would re-query on every keystroke.
-  const meetingIdsKey = useMemo(
-    () =>
-      notes
-        .filter((n) => n.note_type === "meeting")
-        .map((n) => n.id)
-        .join(","),
-    [notes]
-  );
+  const meetingStateKey = useMemo(() => meetingStateKeyOf(notes), [notes]);
 
   useEffect(() => {
     if (!window.electronAPI?.getNoteRetrySteps) return;
-    const meetingIds = meetingIdsKey ? meetingIdsKey.split(",").map(Number) : [];
+    const meetingIds = meetingIdsOfKey(meetingStateKey);
     if (meetingIds.length === 0) {
       setRetrySteps({});
+      setAwaitingSplit({});
       return;
     }
 
     let cancelled = false;
     (async () => {
       const result = await window.electronAPI?.getNoteRetrySteps?.(meetingIds);
-      if (!cancelled && result?.success) setRetrySteps(result.steps ?? {});
+      if (cancelled || !result?.success) return;
+      setRetrySteps(result.steps ?? {});
+      setAwaitingSplit(result.awaitingSplit ?? {});
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [meetingIdsKey]);
+  }, [meetingStateKey]);
+
+  const [splitRequest, setSplitRequest] = useState<{ noteId: number; nonce: number } | null>(null);
+  const splitNonceRef = useRef(0);
+  const handleSplitFromList = useCallback(
+    (noteId: number) => {
+      setActiveNoteId(noteId);
+      splitNonceRef.current += 1;
+      setSplitRequest({ noteId, nonce: splitNonceRef.current });
+    },
+    [setActiveNoteId]
+  );
+  const handleSplitRequestHandled = useCallback(() => setSplitRequest(null), []);
 
   // Retries just the step that failed. "Reprocess all meetings" re-runs
   // everything from re-transcription and overwrites every existing note, so it
@@ -417,6 +435,7 @@ export default function PersonalNotesView({
       localTitleRef.current = activeNote.title;
       localContentRef.current = activeNote.content;
       localEnhancedContentRef.current = activeNote.enhanced_content ?? null;
+      enhancedBase.reset(activeNote.id, activeNote.enhanced_digest);
     } else if (
       activeNote &&
       activeNote.id === activeNoteRef.current &&
@@ -427,6 +446,7 @@ export default function PersonalNotesView({
       if ((activeNote.enhanced_content ?? null) !== localEnhancedContentRef.current) {
         setLocalEnhancedContent(activeNote.enhanced_content ?? null);
       }
+      enhancedBase.reset(activeNote.id, activeNote.enhanced_digest);
     } else if (!activeNote) {
       saveQueue.flush();
       markNoteAsSynced(null);
@@ -434,7 +454,7 @@ export default function PersonalNotesView({
       setLocalContent("");
       setLocalEnhancedContent(null);
     }
-  }, [activeNote, saveQueue]);
+  }, [activeNote, saveQueue, enhancedBase]);
 
   useEffect(() => {
     const flushOnUnload = () => saveQueue.flush();
@@ -1030,7 +1050,13 @@ export default function PersonalNotesView({
                   isDragging={dragState.draggingNoteId === note.id}
                   noteFilesEnabled={noteFilesEnabled}
                   retryStep={retrySteps[note.id] ?? null}
+                  awaitingSplit={
+                    awaitingSplit[note.id] === true ||
+                    pipelineEntries[note.id]?.awaitingSplit === true
+                  }
                   onRetryPipeline={handleRetryPipeline}
+                  onSplit={handleSplitFromList}
+                  isRecording={isTranscribing && recordingNoteId === note.id}
                 />
               ))
             )}
@@ -1093,6 +1119,8 @@ export default function PersonalNotesView({
               folders={folders}
               onMoveToFolder={handleMoveToFolder}
               onCreateFolderAndMove={handleCreateFolderAndMove}
+              splitRequest={splitRequest}
+              onSplitRequestHandled={handleSplitRequestHandled}
               actionProcessingState={actionProcessingState}
               actionCurrentPass={actionCurrentPass}
               actionTotalPasses={actionTotalPasses}

@@ -5,7 +5,7 @@ const stampOf = (segment) => {
   return Number.isFinite(stamp) ? stamp : Number.POSITIVE_INFINITY;
 };
 
-const timeOrder = (segments) =>
+export const timeOrder = (segments) =>
   segments
     .map((segment, index) => ({ index, stamp: stampOf(segment) }))
     .sort((left, right) => left.stamp - right.stamp || left.index - right.index);
@@ -35,6 +35,7 @@ const pieceOf = (group, pieceIndex, divisor) => {
     startsAt,
     endsAt,
     durationSeconds: (endsAt - startsAt) / divisor,
+    activeSeconds: (endsAt - startsAt) / divisor,
   };
 };
 
@@ -89,6 +90,14 @@ export function cutPositionsForOffsets(segments, offsetsSeconds, clockMs = null)
     positions.push(position);
   }
   return validCuts(positions, ordered.length);
+}
+
+export function firstLineInTime(segments, indices) {
+  return indices.reduce((best, index) => {
+    const stamp = segments[index].timestamp;
+    const bestStamp = segments[best].timestamp;
+    return stamp < bestStamp || (stamp === bestStamp && index < best) ? index : best;
+  });
 }
 
 export function timePositionOfIndex(segments, index) {

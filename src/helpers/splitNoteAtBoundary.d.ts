@@ -67,13 +67,12 @@ export type SplitResult =
  * `beforePieceIndex`; the child takes every piece from `afterPieceIndex` on.
  * Segments move by `indices` membership, never by walking an index range.
  *
- * Both notes get `split_parent_note_id` set to the parent's own id. Nothing in
- * the app reads that column yet — it is written for a future "show me the other
- * pieces of this recording" query, and for support when someone asks why a note
- * is half a meeting. Two limitations to know before relying on it: splitting a
- * CHILD overwrites the child's `split_parent_note_id` with the child's own id,
- * so the chain back to the original recording is lost after the second split,
- * and nothing enforces that the id still names a live note.
+ * The child's `split_parent_note_id` is the parent's id. The parent's own value
+ * is kept when it already has one, so splitting a child never turns it back
+ * into an original: a note whose `split_parent_note_id` differs from its own id
+ * is a slice, and the clock its relative stamps count from is derived from
+ * that. An original recording points at itself. Nothing enforces that the id
+ * still names a live note.
  *
  * Timestamps and the transcript origin are carried across untouched: the two
  * notes describe the same audio file, so a rebased offset would point at the

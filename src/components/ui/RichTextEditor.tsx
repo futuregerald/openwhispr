@@ -97,7 +97,7 @@ export function RichTextEditor({
 
     try {
       const { from, to } = editor.state.selection;
-      editor.commands.setContent(value);
+      editor.chain().setMeta("addToHistory", false).setContent(value).run();
 
       // Restore cursor position within bounds
       const docSize = editor.state.doc.content.size;

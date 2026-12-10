@@ -101,7 +101,7 @@ test("untouched generated notes regenerate", async () => {
   );
 });
 
-test("an absent setting means enabled, matching main's AUTO_REGENERATE_NOTES !== false", async () => {
+test("an absent enabled flag still regenerates, because the setting no longer exists", async () => {
   const { shouldRegenerateNotes } = await load();
 
   assert.deepEqual(
