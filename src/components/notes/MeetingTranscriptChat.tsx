@@ -416,6 +416,7 @@ interface MeetingTranscriptChatProps {
   onToggleSelect?: (segmentId: string) => void;
   onSplitAtLine?: (lineIndex: number) => void;
   splitEarliestIndex?: number;
+  splitHintVisible?: boolean;
 }
 
 export function MeetingTranscriptChat({
@@ -443,6 +444,7 @@ export function MeetingTranscriptChat({
   onToggleSelect,
   onSplitAtLine,
   splitEarliestIndex,
+  splitHintVisible = false,
 }: MeetingTranscriptChatProps) {
   const { t } = useTranslation();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -643,7 +645,8 @@ export function MeetingTranscriptChat({
                     title={t("notes.splitAtLine.splitHere")}
                     className={cn(
                       "absolute top-1.5 flex size-5 items-center justify-center rounded-md",
-                      "text-muted-foreground opacity-0 transition-opacity duration-150",
+                      "text-muted-foreground transition-opacity duration-150",
+                      splitHintVisible ? "opacity-40" : "opacity-0",
                       "hover:bg-foreground/8 hover:text-foreground",
                       "group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100",
                       "outline-none focus-visible:ring-2 focus-visible:ring-ring/40",

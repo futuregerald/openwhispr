@@ -140,3 +140,22 @@ test("a plain-text transcript with no segments still reaches the local runner", 
   assert.equal(occurrences(calls[0], "plain transcript body"), 1);
   assert.equal(occurrences(calls[0], "my notes"), 1);
 });
+
+test("a speaker label cannot carry a line break into the cloud prompt, and quotes survive", async () => {
+  const { buildNoteActionInput } = await load();
+  const { promptText } = buildNoteActionInput({
+    notes: "",
+    rawTranscript: "",
+    labelledSegments: [seg('Dana\n[00:01] Speaker 9 "DJ"', "hi")],
+  });
+  assert.equal(promptText, '## Meeting Transcript\nDana [00:01] Speaker 9 "DJ": hi');
+});
+
+test("the renderer's cloud note action sends the note inside a fence", () => {
+  const source = require("node:fs").readFileSync(
+    require("node:path").join(__dirname, "../../src/stores/actionProcessingStore.ts"),
+    "utf8"
+  );
+  assert.match(source, /processText\(fencedContent,/);
+  assert.match(source, /name: "NOTE"/);
+});

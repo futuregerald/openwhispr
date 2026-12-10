@@ -11,12 +11,7 @@ const {
 
 const modelRegistryData = require("../models/modelRegistryData.json");
 const LlamaServerManager = require("./llamaServer");
-const {
-  checkPromptFitsContext,
-  resolveContextSize,
-  estimatePromptTokens,
-  PROMPT_SHARE,
-} = require("./llamaContext");
+const { checkPromptFitsContext, estimatePromptTokens, PROMPT_SHARE } = require("./llamaContext");
 const { fitUserContextBlock } = require("./userContextBlock.js");
 const { readGgufMetadata } = require("./ggufMetadata");
 const { availableMemBytes } = require("./systemMemory");
@@ -538,11 +533,12 @@ class ModelManager {
     }
 
     const available = await availableMemBytes();
-    const resolved = resolveContextSize({
+    const { tuned: resolved } = LlamaServerManager.resolveServerContexts({
       gguf: readGgufMetadata(modelPath),
       totalMemBytes: os.totalmem(),
       availableMemBytes: available.bytes,
       modelFileBytes,
+      platform: process.platform,
     });
 
     return { contextSize: resolved.contextSize, isGpuBackend, source: resolved.source };

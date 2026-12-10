@@ -17,8 +17,10 @@ const {
   chunkText,
   resolveChunkBudget,
   estimateTokens,
+  MAX_CHUNK_TOKENS,
 } = require("./transcriptPassChunker");
-const { fitUserContextBlock, neutraliseContextMarkers } = require("./userContextBlock.js");
+const { fitUserContextBlock } = require("./userContextBlock.js");
+const { createFenceToken, fenceBlock, redactLabel } = require("./promptFence.js");
 const {
   runnerError,
   throwIfDegrading,
@@ -43,6 +45,7 @@ Rules:
 - Quote rather than paraphrase. Preserve exact numbers, names and wording.
 - Do not summarise, interpret, or add anything not present in this section.
 - Omit a heading entirely if this section has nothing under it.
+- When a line says "I", the owner is that line's speaker label.
 - No preamble and no closing remarks.`;
 
 const FOLD_PROMPT = `You are merging several extracts from one meeting into a single extract. Keep the same headings. Preserve every decision, action item with its owner and deadline, figure, name and quote exactly as written. Remove only literal duplicates. Do not summarise or shorten anything that is not a duplicate.`;
@@ -66,13 +69,37 @@ const renderSegments = (segments) =>
     .filter(Boolean)
     .join("\n");
 
+const FENCE_NOTES = {
+  NOTE: "The note the user wrote.",
+  TRANSCRIPT: "Lines are 'Speaker: words'.",
+  EXTRACTS: "Extracts of each section of the call, written by a model from the transcript.",
+};
+
+const fenced = (token, name, body) =>
+  fenceBlock({ name, token, body, note: FENCE_NOTES[name], breaksOnly: name === "NOTE" });
+
+const fencedChunkBudget = ({ inputBudget, chunkBudget }, fenceTokens) =>
+  chunkBudget + fenceTokens > inputBudget ? Math.max(1, inputBudget - fenceTokens) : chunkBudget;
+
 const hasTranscriptText = (transcript) => Boolean(transcript);
 
-async function foldExtracts({ extracts, budget, infer, sleep, signal, onProgress, passState }) {
+async function foldExtracts({
+  extracts,
+  budget,
+  infer,
+  sleep,
+  signal,
+  onProgress,
+  passState,
+  token,
+}) {
   let current = extracts;
   let levels = 0;
 
-  while (levels < MAX_FOLD_LEVELS && estimateTokens(current.join("\n\n")) > budget) {
+  while (
+    levels < MAX_FOLD_LEVELS &&
+    estimateTokens(fenced(token, "EXTRACTS", current.join("\n\n"))) > budget
+  ) {
     const folded = [];
     for (let i = 0; i < current.length; i += 2) {
       const pair = current.slice(i, i + 2);
@@ -84,7 +111,7 @@ async function foldExtracts({ extracts, budget, infer, sleep, signal, onProgress
       onProgress?.({ phase: "folding", ...passState() });
       const { text } = await runPass({
         infer,
-        prompt: pair.join("\n\n"),
+        prompt: fenced(token, "EXTRACTS", pair.join("\n\n")),
         options: {
           systemPrompt: FOLD_PROMPT,
           maxTokens: EXTRACTION_MAX_TOKENS,
@@ -118,25 +145,35 @@ async function runNoteAction({
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   deadlineMs = DEFAULT_DEADLINE_MS,
   now = () => Date.now(),
+  fenceToken = createFenceToken(),
 }) {
   const startedAt = now();
-  const { inputBudget, chunkBudget } = resolveChunkBudget({ contextSize, isGpuBackend });
+  const resolved = resolveChunkBudget({ contextSize, isGpuBackend });
+  const inputBudget = resolved.inputBudget;
   // 2048 output tokens against a 2048 context leaves nothing for the prompt.
   const composeMaxTokens = Math.max(
     256,
     Math.min(COMPOSE_MAX_TOKENS, Math.floor(contextSize * 0.3))
   );
 
-  const note = neutraliseContextMarkers(String(noteContent || "").trim());
-  const transcript = neutraliseContextMarkers(renderSegments(segments));
-  const assembled = [note, transcript ? `## Meeting Transcript\n${transcript}` : ""]
+  const note = String(noteContent || "").trim();
+  const preparedSegments = (segments || []).map((s) => ({
+    ...s,
+    label: redactLabel(s?.label, fenceToken),
+  }));
+  const transcript = renderSegments(preparedSegments);
+  const assembled = [
+    note ? fenced(fenceToken, "NOTE", note) : "",
+    transcript ? fenced(fenceToken, "TRANSCRIPT", transcript) : "",
+  ]
     .filter(Boolean)
     .join("\n\n");
 
-  // The common case. Kept byte-identical to the pre-multi-pass behaviour.
-  if (estimateTokens(systemPrompt + assembled) <= inputBudget) {
+  const singleCallBudget = Math.min(inputBudget, MAX_CHUNK_TOKENS);
+
+  if (estimateTokens(systemPrompt + assembled) <= singleCallBudget) {
     const singleCallBlock = fitUserContextBlock(userContext, "general", {
-      budgetTokens: inputBudget,
+      budgetTokens: singleCallBudget,
       reservedTokens: estimateTokens(systemPrompt + assembled),
     });
     const singleCallSystemPrompt = systemPrompt + singleCallBlock;
@@ -160,9 +197,14 @@ async function runNoteAction({
     };
   }
 
+  const chunkName = preparedSegments.length > 0 ? "TRANSCRIPT" : "NOTE";
+  const chunkBudget = fencedChunkBudget(
+    resolved,
+    estimateTokens(fenced(fenceToken, chunkName, ""))
+  );
   const chunks =
-    segments && segments.length > 0
-      ? chunkSegments(segments, chunkBudget)
+    preparedSegments.length > 0
+      ? chunkSegments(preparedSegments, chunkBudget)
       : chunkText(note, chunkBudget);
 
   if (chunks.length === 0) {
@@ -174,10 +216,15 @@ async function runNoteAction({
   // produce is known before a single pass runs. If even that cannot fit, the
   // run is arithmetically doomed — and proving it over 150 passes and three
   // hours of thrash is strictly worse than saying so now.
-  const noteTokensEstimate = estimateTokens(hasTranscriptText(transcript) ? note : "");
+  const noteTokensEstimate = estimateTokens(
+    hasTranscriptText(transcript) && note ? fenced(fenceToken, "NOTE", note) : ""
+  );
   const bestCaseExtracts = Math.ceil(chunks.length / 2 ** MAX_FOLD_LEVELS);
   const bestCaseReserved =
-    bestCaseExtracts * EXTRACTION_MAX_TOKENS + noteTokensEstimate + estimateTokens(systemPrompt);
+    bestCaseExtracts * EXTRACTION_MAX_TOKENS +
+    noteTokensEstimate +
+    estimateTokens(fenced(fenceToken, "EXTRACTS", "")) +
+    estimateTokens(systemPrompt);
   const contextBlock = fitUserContextBlock(userContext, "general", {
     budgetTokens: inputBudget,
     reservedTokens: bestCaseReserved,
@@ -215,7 +262,7 @@ async function runNoteAction({
     const passStartedAt = now();
     const { text } = await runPass({
       infer,
-      prompt: chunks[i],
+      prompt: fenced(fenceToken, chunkName, chunks[i]),
       options: {
         systemPrompt: EXTRACTION_PROMPT,
         maxTokens: EXTRACTION_MAX_TOKENS,
@@ -256,7 +303,7 @@ async function runNoteAction({
   // chunked, so carrying it into the compose step as well would double it and
   // guarantee an overflow.
   const hasTranscript = Boolean(transcript);
-  const notePreamble = hasTranscript && note ? `${note}\n\n` : "";
+  const notePreamble = hasTranscript && note ? `${fenced(fenceToken, "NOTE", note)}\n\n` : "";
   const noteTokens = estimateTokens(notePreamble);
   if (noteTokens >= inputBudget) {
     // Folding shrinks extracts, never the note the user wrote by hand.
@@ -275,9 +322,10 @@ async function runNoteAction({
     signal,
     onProgress,
     passState,
+    token: fenceToken,
   });
 
-  const composePrompt = `${notePreamble}${folded.extracts.join("\n\n")}`;
+  const composePrompt = `${notePreamble}${fenced(fenceToken, "EXTRACTS", folded.extracts.join("\n\n"))}`;
   const composeBlock = contextBlock
     ? fitUserContextBlock(userContext, "general", {
         budgetTokens: inputBudget,
@@ -320,6 +368,7 @@ async function runNoteAction({
 
 module.exports = {
   runNoteAction,
+  fencedChunkBudget,
   GAP_MARKER,
   EXTRACTION_PROMPT,
   FOLD_PROMPT,

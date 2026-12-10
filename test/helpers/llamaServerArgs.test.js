@@ -114,30 +114,129 @@ test("the base args are byte-identical to what shipped, and GPU layers follow `g
 //   prefix stays resident. With one slot it cannot, so the prefix is evicted and
 //   re-prefilled (~11 s) on every interleaving. It also turns kv_unified off.
 //
-//   --cache-ram already defaults to 8192 MiB, so the host-RAM prompt cache is on
-//   today by passing nothing. This workload only ever caches ~9.4k tokens
-//   (~170-340 MB), so the cap is never reached and lowering it buys nothing —
-//   while 0 (the experiment's value, correct for its single-client harness) would
-//   remove the cache that restores the prefix after an interleaved request.
-//
 //   --ctx-checkpoints 8 is a 4x cut below the default of 32, adopted by the
 //   experiment while tuning Gemma 12B for memory. No measured upside on E4B.
 test("no flag this plan rejected reaches the server, on any platform", () => {
   for (const platform of PLATFORMS) {
     for (const gpu of [true, false]) {
       const args = buildServerArgs({ ...base, platform, gpu });
-      for (const flag of [
-        "--parallel",
-        "-np",
-        "--cache-ram",
-        "-cram",
-        "--ctx-checkpoints",
-        "-ctxcp",
-      ]) {
+      for (const flag of ["--parallel", "-np", "--ctx-checkpoints", "-ctxcp", "-cram"]) {
         assert.equal(args.includes(flag), false, `${platform} gpu=${gpu} passed ${flag}`);
       }
     }
   }
+});
+
+// --cache-ram was left at its 8192 MiB default while the cached prefix was ~9.4k
+// tokens. Correct pricing gives Gemma 131072 on darwin, and one long call's
+// prefix is then ~68k tokens, ~600 MB at q8_0: the default would hold more than a
+// dozen on a machine already deep in swap. 2048 keeps the one that restores the
+// debrief's prefix after an interleaved dictation, and bounds the rest. Only the
+// darwin binary (b9763) was measured to accept the flag.
+test("darwin bounds the host prompt cache; other platforms pass nothing", () => {
+  for (const tunedCache of [true, false]) {
+    const args = buildServerArgs({ ...base, platform: "darwin", gpu: true, tunedCache });
+    const at = args.indexOf("--cache-ram");
+    assert.notEqual(at, -1, `tunedCache=${tunedCache}: --cache-ram missing`);
+    assert.equal(args[at + 1], "2048");
+  }
+  for (const platform of ["win32", "linux"]) {
+    assert.equal(buildServerArgs({ ...base, platform, gpu: true }).includes("--cache-ram"), false);
+  }
+});
+
+const { resolveServerContexts } = require("../../src/helpers/llamaServer");
+
+const GEMMA_REAL_HEADER = {
+  contextLength: 131072,
+  blockCount: 42,
+  headCountKv: 2,
+  headCount: 8,
+  embeddingLength: 2560,
+  keyLength: 512,
+  valueLength: 512,
+  keyLengthSwa: 256,
+  valueLengthSwa: 256,
+  slidingWindow: 512,
+  swaLayerCount: 20,
+  kvLayerCount: 24,
+};
+const LOGGED_MACHINE = {
+  totalMemBytes: 25769803776,
+  modelFileBytes: 5405168384,
+  availableMemBytes: 4.5 * 1000 ** 3,
+};
+
+test("darwin prices the tuned start at q8_0 and the untuned retry at f16", () => {
+  const { tuned, untuned } = resolveServerContexts({
+    gguf: GEMMA_REAL_HEADER,
+    ...LOGGED_MACHINE,
+    platform: "darwin",
+  });
+
+  assert.equal(tuned.contextSize, 131072);
+  assert.equal(untuned.contextSize, 32768, "the retry may run without flash attention, at f16");
+});
+
+test("other platforms price f16 without flash attention, because they pass neither -ctk nor -fa", () => {
+  for (const platform of ["win32", "linux"]) {
+    const { tuned, untuned } = resolveServerContexts({
+      gguf: GEMMA_REAL_HEADER,
+      ...LOGGED_MACHINE,
+      platform,
+    });
+    assert.equal(tuned.contextSize, untuned.contextSize, platform);
+    assert.equal(tuned.contextSize, 32768, platform);
+  }
+});
+
+function fallbackHarness({ rejectTuned }) {
+  const manager = new LlamaServerManager();
+  const started = [];
+  manager._startWithBinary = async (_binary, args) => {
+    started.push(args);
+    if (rejectTuned && args.includes("-ctk")) throw new Error("unsupported cache type");
+  };
+  manager._buildEnv = () => ({});
+  manager._killCurrentProcess = async () => {};
+  manager.findAvailablePort = async () => 8222;
+  return { manager, started };
+}
+
+const ctxOf = (args) => Number(args[args.indexOf("--ctx-size") + 1]);
+
+test("the untuned retry starts at the f16-priced context and records it", async () => {
+  const originalWarn = debugLogger.warn;
+  debugLogger.warn = () => {};
+  try {
+    const { manager, started } = fallbackHarness({ rejectTuned: true });
+    await manager._startWithTunedFlagsFallback("/bin/llama-server", {
+      ...base,
+      platform: "darwin",
+      contextSize: 131072,
+      fallbackContextSize: 65536,
+    });
+
+    assert.equal(started.length, 2);
+    assert.equal(ctxOf(started[0]), 131072);
+    assert.equal(ctxOf(started[1]), 65536, "the retry kept the q8_0-priced context");
+    assert.equal(manager.contextSize, 65536, "chunk planning would read the wrong context");
+  } finally {
+    debugLogger.warn = originalWarn;
+  }
+});
+
+test("a tuned start that succeeds keeps the q8_0-priced context", async () => {
+  const { manager, started } = fallbackHarness({ rejectTuned: false });
+  await manager._startWithTunedFlagsFallback("/bin/llama-server", {
+    ...base,
+    platform: "darwin",
+    contextSize: 131072,
+    fallbackContextSize: 65536,
+  });
+
+  assert.equal(started.length, 1);
+  assert.equal(manager.contextSize, 131072);
 });
 
 // --- cache_prompt and the cache-hit log -------------------------------------

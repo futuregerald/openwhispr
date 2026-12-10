@@ -9,9 +9,14 @@ const {
 } = require("../../src/helpers/transcriptFormatter.js");
 const { i18nMain } = require("../../src/helpers/i18nMain.js");
 
-test("resolveSpeaker prefers a real speakerName over a mapping", () => {
+test("resolveSpeaker prefers the mapping over a real speakerName, as the transcript view does", () => {
   const seg = { speaker: "speaker_2", speakerName: "Jay", speakerIsPlaceholder: false };
-  assert.equal(resolveSpeaker(seg, { speaker_2: "Someone Else" }), "Jay");
+  assert.equal(resolveSpeaker(seg, { speaker_2: "Someone Else" }), "Someone Else");
+});
+
+test("resolveSpeaker treats a speakerName equal to the segment id as a placeholder", () => {
+  const seg = { speaker: "speaker_2", speakerName: "speaker_2" };
+  assert.equal(resolveSpeaker(seg, {}), "Speaker 3");
 });
 
 test("resolveSpeaker ignores a placeholder speakerName and uses the mapping", () => {

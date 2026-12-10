@@ -9,7 +9,9 @@ import {
   Search,
   ExternalLink,
   RefreshCw,
+  Scissors,
 } from "lucide-react";
+import { splitEntryState } from "../../helpers/callSplitBannerState";
 import { Button } from "../ui/button";
 import {
   DropdownMenu,
@@ -57,6 +59,9 @@ interface NoteListItemProps {
    * meeting that has a transcript and no notes.
    */
   retryStep?: string | null;
+  awaitingSplit?: boolean;
+  onSplit?: (noteId: number) => void;
+  isRecording?: boolean;
 }
 
 function stripMarkdown(text: string): string {
@@ -103,6 +108,9 @@ export default function NoteListItem({
   noteFilesEnabled,
   onRetryPipeline,
   retryStep,
+  awaitingSplit = false,
+  onSplit,
+  isRecording = false,
 }: NoteListItemProps) {
   const { t } = useTranslation();
   const preview = stripMarkdown(note.content);
@@ -279,6 +287,26 @@ export default function NoteListItem({
                     )}
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
+                {onSplit &&
+                  splitEntryState({ note, isRecording, pipeline: null }).kind !== "hidden" && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        data-action="split-note"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSplit(note.id);
+                        }}
+                        className="text-xs gap-2 rounded-lg px-2.5 py-1.5 cursor-pointer focus:bg-foreground/5"
+                      >
+                        <Scissors
+                          size={12}
+                          className="text-muted-foreground/80 dark:text-muted-foreground/60"
+                        />
+                        {t("notes.splitReview.open")}
+                      </DropdownMenuItem>
+                    </>
+                  )}
                 {retryStep && onRetryPipeline && (
                   <>
                     <DropdownMenuSeparator />
@@ -315,6 +343,11 @@ export default function NoteListItem({
         {preview && (
           <p className="text-xs text-muted-foreground/80 dark:text-muted-foreground/40 line-clamp-1 mt-0.5">
             {preview}
+          </p>
+        )}
+        {awaitingSplit && (
+          <p className="text-xs text-blue-500/80 line-clamp-1 mt-0.5">
+            {t("notes.list.awaitingSplit")}
           </p>
         )}
       </div>

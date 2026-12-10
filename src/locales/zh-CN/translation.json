@@ -28,9 +28,7 @@
     },
     "pipeline": {
       "autoProcess": "自动处理会议",
-      "autoProcessDescription": "每次会议结束后自动重新转写、生成标题并创建笔记",
-      "autoRegenerateNotes": "重命名说话人后自动重新生成笔记",
-      "autoRegenerateNotesDescription": "在最后一次重命名说话人 60 秒后重新生成会议笔记。只会替换 OpenWhispr 生成的笔记，你手动编辑过的内容会保留。"
+      "autoProcessDescription": "每次会议结束后自动重新转写、生成标题并创建笔记"
     },
     "meetingDetection": {
       "title": "会议检测",
@@ -85,10 +83,6 @@
     "agentChatTitle": "智能助手聊天"
   },
   "dialog": {
-    "openLink": {
-      "title": "无法打开链接",
-      "message": "无法在浏览器中打开该链接：\n{{url}}\n\n错误：{{error}}"
-    },
     "loadFailure": {
       "title": "OpenWhispr 加载失败",
       "message": "OpenWhispr 无法加载其界面。",
@@ -1796,7 +1790,8 @@
       "timeNow": "刚刚",
       "minutesAgo": "{{count}} 分钟前",
       "hoursAgo": "{{count}} 小时前",
-      "daysAgo": "{{count}} 天前"
+      "daysAgo": "{{count}} 天前",
+      "awaitingSplit": "等待拆分"
     },
     "editor": {
       "untitled": "无标题",
@@ -2088,7 +2083,7 @@
       "splitting": "正在拆分…",
       "dismiss": "忽略",
       "confirmTitle": "将这段录音拆分为 {{count}} 条笔记？",
-      "confirmDescription": "每个通话会成为独立的笔记，有自己的笔记内容和日期。已生成的笔记、说话人姓名和会议类型会留在第一个通话上。此操作无法撤销。",
+      "confirmDescription": "每个勾选的切分点会成为独立的笔记，有自己的笔记内容和日期。未勾选的切分点会保留在原笔记中，不会再次提示。这段录音的笔记会针对剩下的部分重新生成。此操作无法撤销。",
       "done": "已拆分为 {{count}} 条笔记。",
       "failed": "没有可拆分的内容 — 未找到通话边界。",
       "failedMissing": "该笔记已不存在。",
@@ -2098,7 +2093,15 @@
       "failedPartway": "中途出错了。部分通话可能已经成为独立的笔记，请重新打开笔记查看。",
       "failedPipelineRunning": "此录音的笔记仍在生成中，请在完成后重试。",
       "failedUnknown": "无法完成拆分。",
-      "failedUnsafe": "此录音的时间信息无法可靠拆分，因此未作任何更改。"
+      "failedUnsafe": "此录音的时间信息无法可靠拆分，因此未作任何更改。",
+      "messageWaiting": "这段录音看起来包含 {{count}} 通独立的通话。拆分后，或选择保留为一段录音后，才会生成笔记。",
+      "splitCount": "拆分为 {{count}} 条笔记",
+      "keepAsOne": "保留为一段录音",
+      "howTo": "要自行选择拆分位置，请将鼠标指向转录中的某一行并点击剪刀。通话期间，在录音器上点击 NEXT 会开始一条新笔记。",
+      "waitForTranscript": "转录准备好后即可拆分。",
+      "wholeRecordingNotes": "在拆分之前，这些笔记描述的是整段录音。",
+      "failedTooManyParts": "一次最多可以添加 16 个切分点，即 17 条笔记。请取消勾选一些后重试。",
+      "failedNoCuts": "没有勾选任何位置，因此没有拆分。"
     },
     "reprocessAll": {
       "label": "重新处理所有会议",
@@ -2140,6 +2143,68 @@
       "commit": "拆分为两条笔记",
       "splitHere": "在此拆分",
       "unsafe": "此录音的时间信息无法可靠拆分"
+    },
+    "splitReview": {
+      "title": "选择拆分位置",
+      "silenceMinutes": "{{minutes}} 分钟",
+      "silenceHoursMinutes": "{{hours}} 小时 {{minutes}} 分钟",
+      "silenceDaysHours": "{{days}} 天 {{hours}} 小时",
+      "afterSilence": "{{at}} · 静音 {{silence}} 之后",
+      "startsWith": "新通话开始：“{{text}}”",
+      "noneChosen": "请至少勾选一个拆分位置。",
+      "cutLabel": "在 {{at}} 拆分",
+      "description": "OpenWhispr 查找了一个通话可能结束、另一个通话可能开始的位置。勾选要切分的位置；在你确认之前不会有任何改动。",
+      "open": "拆分…",
+      "openTitle": "将此录音拆分为多条笔记",
+      "heading": "一个通话可能结束、另一个通话可能开始的位置：{{count}}",
+      "progress": "AI 已检查 {{done}}/{{total}}",
+      "stop": "停止",
+      "loading": "正在查看转录…",
+      "noCandidates": "没有找到可能的位置。你可以在任意一行添加切分点。",
+      "noModel": "仅为根据转录给出的建议。AI 检查不可用。",
+      "controlFailed": "AI 在没有新通话的地方也判断为新通话，请谨慎看待它对这条笔记的回答。",
+      "controlNotRun": "AI 的自检未能运行，请谨慎看待它的回答。",
+      "busy": "AI 正在撰写笔记。部分位置未经检查。",
+      "reasonGap": "长时间静音",
+      "reasonFarewell": "道别",
+      "reasonOpening": "问候",
+      "reasonTurnover": "不同的人",
+      "verdictQueued": "等待检查",
+      "verdictChecking": "检查中…",
+      "verdictYes": "看起来是新的通话",
+      "verdictNo": "同一个通话",
+      "verdictUnsure": "不确定",
+      "verdictNotChecked": "未检查",
+      "checkAgain": "再次检查",
+      "checkWithAi": "用 AI 检查",
+      "quotesLabel": "依据：“{{before}}” … “{{after}}”",
+      "expand": "显示更多",
+      "collapse": "收起",
+      "titlePlaceholder": "标题（留空则在拆分后生成）",
+      "useSuggestion": "使用建议",
+      "firstTitle": "第一部分的标题",
+      "addCut": "在某一行添加切分点…",
+      "addCutFilter": "筛选行",
+      "addCutEmpty": "没有匹配的行。",
+      "partsHeading": "拆分后的各部分",
+      "partLine": "{{index}}. {{at}} · {{length}} · “{{text}}”",
+      "confirmHeading": "将此录音拆分为 {{count}} 条笔记？",
+      "confirmFirst": "第一部分：{{title}}",
+      "confirmList": "{{at}} · “{{text}}” · {{title}}",
+      "confirmUntitled": "标题将在拆分后生成",
+      "confirmKept": "{{at}} · 保留为一个录音",
+      "confirmIrreversible": "无法在此撤销拆分。",
+      "back": "返回",
+      "split": "拆分为 {{count}} 条笔记…",
+      "confirmSplit": "拆分",
+      "tooMany": "一次最多可以添加 {{max}} 个切分点。",
+      "transcriptChanged": "此次检查开始后，转录内容已更改。",
+      "reviewAgain": "重新检查",
+      "startFailed": "无法查看转录内容。",
+      "modelStopped": "AI 停止了响应，因此其余位置未经检查。",
+      "controlTooShort": "这段录音太短，无法进行 AI 自检，请谨慎看待它的回答。",
+      "resume": "继续检查",
+      "confirmFirstRegenerated": "第一部分：拆分后将重新生成标题"
     }
   },
   "dictionary": {
@@ -2383,6 +2448,11 @@
     "tools": {
       "search_notesStatus": "正在搜索笔记...",
       "web_searchStatus": "正在搜索网页...",
+      "webSearchConfirmPrompt": "要在网上搜索“{{query}}”吗？",
+      "webSearchAllow": "允许",
+      "webSearchDeny": "拒绝",
+      "webSearchDeclined": "已拒绝网络搜索",
+      "webSearchStopped": "网页搜索已停止",
       "copy_to_clipboardStatus": "正在复制到剪贴板...",
       "get_calendar_eventsStatus": "正在查看日历...",
       "get_noteStatus": "正在读取笔记...",

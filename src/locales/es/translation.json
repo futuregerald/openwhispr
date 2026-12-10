@@ -28,9 +28,7 @@
     },
     "pipeline": {
       "autoProcess": "Procesamiento automático de reuniones",
-      "autoProcessDescription": "Re-transcribir automáticamente, generar título y crear notas después de cada reunión",
-      "autoRegenerateNotes": "Regenerar las notas automáticamente al renombrar hablantes",
-      "autoRegenerateNotesDescription": "Regenera las notas de una reunión 60 segundos después del último cambio de nombre de un hablante. Solo se reemplazan las notas generadas por OpenWhispr; lo que hayas editado a mano se mantiene."
+      "autoProcessDescription": "Re-transcribir automáticamente, generar título y crear notas después de cada reunión"
     },
     "meetingDetection": {
       "title": "Detección de reuniones",
@@ -85,10 +83,6 @@
     "agentChatTitle": "Chat del agente"
   },
   "dialog": {
-    "openLink": {
-      "title": "No se pudo abrir el enlace",
-      "message": "No se pudo abrir el enlace en tu navegador:\n{{url}}\n\nError: {{error}}"
-    },
     "loadFailure": {
       "title": "OpenWhispr no pudo cargarse",
       "message": "OpenWhispr no pudo cargar su interfaz.",
@@ -1796,7 +1790,8 @@
       "timeNow": "Ahora",
       "minutesAgo": "hace {{count}}m",
       "hoursAgo": "hace {{count}}h",
-      "daysAgo": "hace {{count}}d"
+      "daysAgo": "hace {{count}}d",
+      "awaitingSplit": "Esperando una división"
     },
     "editor": {
       "untitled": "Sin título",
@@ -2088,7 +2083,7 @@
       "splitting": "Dividiendo…",
       "dismiss": "Descartar",
       "confirmTitle": "¿Dividir esta grabación en {{count}} notas?",
-      "confirmDescription": "Cada llamada se convierte en su propia nota, con sus propias notas y su propia fecha. Las notas generadas, los nombres de los participantes y el tipo de reunión se quedan con la primera llamada. Esto no se puede deshacer.",
+      "confirmDescription": "Cada corte marcado se convierte en su propia nota, con sus propias notas y su propia fecha. Los cortes que dejes sin marcar se quedan dentro de la nota y no se vuelven a ofrecer. Las notas de esta grabación se escriben de nuevo para la parte que queda. Esto no se puede deshacer.",
       "done": "Dividida en {{count}} notas.",
       "failed": "No hay nada que dividir: no se encontró ningún límite entre llamadas.",
       "failedMissing": "Esa nota ya no existe.",
@@ -2098,7 +2093,15 @@
       "failedPartway": "Algo falló a mitad del proceso. Puede que algunas llamadas ya sean notas separadas: vuelve a abrir la nota para verlo.",
       "failedPipelineRunning": "Todavía se están generando notas para esta grabación. Inténtalo de nuevo cuando termine.",
       "failedUnknown": "No se pudo completar la división.",
-      "failedUnsafe": "La sincronización de esta grabación no permite dividirla de forma fiable, así que no se cambió nada."
+      "failedUnsafe": "La sincronización de esta grabación no permite dividirla de forma fiable, así que no se cambió nada.",
+      "messageWaiting": "Esta grabación parece contener {{count}} llamadas distintas. Las notas se escribirán cuando la dividas o la conserves como una sola grabación.",
+      "splitCount": "Dividir en {{count}} notas",
+      "keepAsOne": "Conservar como una sola grabación",
+      "howTo": "Para elegir dónde cortar, señala una línea de la transcripción y haz clic en las tijeras. Durante una llamada, NEXT en la grabadora inicia una nota nueva.",
+      "waitForTranscript": "Podrás dividirla cuando la transcripción esté lista.",
+      "wholeRecordingNotes": "Estas notas describen toda la grabación hasta que se divida.",
+      "failedTooManyParts": "Puedes hacer como máximo 16 cortes a la vez, es decir, 17 notas. Desmarca algunos e inténtalo de nuevo.",
+      "failedNoCuts": "No había nada marcado, así que no se dividió nada."
     },
     "reprocessAll": {
       "label": "Reprocesar todas las reuniones",
@@ -2140,6 +2143,68 @@
       "commit": "Dividir en dos notas",
       "splitHere": "Dividir aquí",
       "unsafe": "La sincronización de esta grabación no permite dividirla de forma fiable"
+    },
+    "splitReview": {
+      "title": "Elige dónde dividir",
+      "silenceMinutes": "{{minutes}} min",
+      "silenceHoursMinutes": "{{hours}} h {{minutes}} min",
+      "silenceDaysHours": "{{days}} d {{hours}} h",
+      "afterSilence": "{{at}} · tras {{silence}} de silencio",
+      "startsWith": "La nueva llamada empieza: «{{text}}»",
+      "noneChosen": "Marca al menos un punto para dividir.",
+      "cutLabel": "Dividir en {{at}}",
+      "description": "OpenWhispr buscó lugares donde una llamada podría terminar y empezar otra. Marca dónde cortar; nada cambia hasta que confirmes.",
+      "open": "Dividir…",
+      "openTitle": "Dividir esta grabación en notas separadas",
+      "heading": "Lugares donde una llamada podría terminar y empezar otra: {{count}}",
+      "progress": "La IA revisó {{done}} de {{total}}",
+      "stop": "Detener",
+      "loading": "Revisando la transcripción…",
+      "noCandidates": "No se encontraron lugares probables. Puedes añadir un corte en cualquier línea.",
+      "noModel": "Solo sugerencias de la transcripción. La revisión con IA no está disponible.",
+      "controlFailed": "La IA también vio una llamada nueva donde no la hay, así que toma sus respuestas en esta nota con cautela.",
+      "controlNotRun": "La autocomprobación de la IA no pudo ejecutarse, así que toma sus respuestas con cautela.",
+      "busy": "La IA está ocupada escribiendo notas. Algunos lugares no se revisaron.",
+      "reasonGap": "silencio largo",
+      "reasonFarewell": "despedida",
+      "reasonOpening": "saludo",
+      "reasonTurnover": "otras personas",
+      "verdictQueued": "Pendiente de revisión",
+      "verdictChecking": "Revisando…",
+      "verdictYes": "Parece una llamada nueva",
+      "verdictNo": "La misma llamada",
+      "verdictUnsure": "No está claro",
+      "verdictNotChecked": "Sin revisar",
+      "checkAgain": "Revisar de nuevo",
+      "checkWithAi": "Revisar con IA",
+      "quotesLabel": "Porque: «{{before}}» … «{{after}}»",
+      "expand": "Mostrar más",
+      "collapse": "Mostrar menos",
+      "titlePlaceholder": "Título (déjalo vacío para que se escriba tras dividir)",
+      "useSuggestion": "Usar sugerencia",
+      "firstTitle": "Título de la primera parte",
+      "addCut": "Añadir un corte en una línea…",
+      "addCutFilter": "Filtrar líneas",
+      "addCutEmpty": "No hay líneas que coincidan.",
+      "partsHeading": "Partes tras dividir",
+      "partLine": "{{index}}. {{at}} · {{length}} · «{{text}}»",
+      "confirmHeading": "¿Dividir esta grabación en {{count}} notas?",
+      "confirmFirst": "Primera parte: {{title}}",
+      "confirmList": "{{at}} · «{{text}}» · {{title}}",
+      "confirmUntitled": "título escrito tras dividir",
+      "confirmKept": "{{at}} · se mantiene como una grabación",
+      "confirmIrreversible": "La división no se puede deshacer desde aquí.",
+      "back": "Atrás",
+      "split": "Dividir en {{count}} notas…",
+      "confirmSplit": "Dividir",
+      "tooMany": "Puedes hacer como máximo {{max}} cortes a la vez.",
+      "transcriptChanged": "La transcripción cambió desde que empezó esta revisión.",
+      "reviewAgain": "Revisar otra vez",
+      "startFailed": "No se pudo revisar la transcripción.",
+      "modelStopped": "La IA dejó de responder, así que los demás puntos no se comprobaron.",
+      "controlTooShort": "Esta grabación es demasiado corta para la autocomprobación de la IA, así que toma sus respuestas con cautela.",
+      "resume": "Reanudar la comprobación",
+      "confirmFirstRegenerated": "Primera parte: el título se volverá a escribir tras la división"
     }
   },
   "dictionary": {
@@ -2383,6 +2448,11 @@
     "tools": {
       "search_notesStatus": "Buscando notas...",
       "web_searchStatus": "Buscando en la web...",
+      "webSearchConfirmPrompt": "¿Buscar \"{{query}}\" en la web?",
+      "webSearchAllow": "Permitir",
+      "webSearchDeny": "Denegar",
+      "webSearchDeclined": "Búsqueda web rechazada",
+      "webSearchStopped": "Búsqueda web detenida",
       "copy_to_clipboardStatus": "Copiando al portapapeles...",
       "get_calendar_eventsStatus": "Consultando calendario...",
       "get_noteStatus": "Leyendo nota...",

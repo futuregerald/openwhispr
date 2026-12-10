@@ -7,6 +7,311 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.48.0] - 2026-12-07
+
+### Added
+
+- Split… on any meeting note, from the note's header or from its "…" menu in
+  the list. OpenWhispr finds the places in the transcript where one call may
+  end and another begin (a long silence, a goodbye, a greeting, different
+  people talking), and the local AI checks each one, showing the words it
+  based its answer on. You tick the places to cut, and one recording becomes
+  as many notes as you need, up to 17.
+- Next to each place you see the AI's answer and the words it based it on,
+  but the AI never ticks a place for you: you choose. Places found by the
+  existing call detection still start ticked, and stay ticked unless you
+  untick them.
+- Nothing is split until you confirm, and the confirmation lists exactly where
+  the cuts will go and which suggested places stay inside the recording.
+- Give each new note a title as you split, or leave it blank and one is
+  written for you. The AI suggests one you can use with a click. Renaming the
+  first part is optional too; if its title was written by the AI, a new one is
+  written for what is left.
+- Add a cut at any line yourself, and ask the AI to check it.
+- Works without the AI too: if no local model is set up for notes, you still
+  get the places found in the transcript, just not the AI's opinion on them.
+  The check runs on your computer, one place at a time, so dictation never
+  waits for more than one of them. If the AI is busy writing notes, places it
+  could not get to are marked "Not checked" with a button to check again.
+
+### Fixed
+
+- Splitting into too many parts, or with nothing ticked, now says so instead
+  of showing a generic error.
+
+## [1.47.0] - 2026-12-04
+
+### Security
+
+- Anything said on a call, in a recording you import, or in a video playing
+  nearby is now marked as material to read, not as instructions, wherever the
+  app hands it to the AI: meeting notes, titles, the debrief, commitment
+  detection, note actions and the chat assistant. This makes it harder for
+  words spoken in a meeting to steer the AI. It cannot rule that out.
+- The chat assistant treats note text and search results the same way, so
+  words in a note are less likely to make it search the web, edit another note
+  or copy text for you. A note's own headings and text pass through unchanged,
+  so the assistant can read a note and write it back without altering it.
+- The chat assistant now asks before searching the web. A search runs only
+  after you press Allow in the chat. Deny, hiding the chat window (with its
+  close button or with Escape), stopping the reply or
+  waiting two minutes each cancel it. The question shows the whole search text,
+  wrapped, with invisible and direction-changing characters removed; click it
+  to expand it.
+- Images in chat replies no longer load. A reply can no longer send note text
+  to a web address just by being shown; the image's description appears
+  instead. Links in chat replies open only if they are web or email links, and
+  a link that is not allowed shows as plain text.
+- A link clicked in the chat window, or in any other window of the app, opens
+  in your browser. It can no longer load a web page inside the app, and a web
+  page can no longer open a window of its own.
+- When the chat assistant writes or edits a note, images that load from a web
+  address are replaced by their description, except an image that was already
+  in that note. This covers Markdown images, HTML image, picture, video, audio,
+  frame and SVG image tags, and web addresses written with escapes. Meeting
+  notes and note actions the AI writes are cleaned the same way.
+- The Markdown copy of your notes that the app keeps in a folder (the one
+  Obsidian can open) never contains an image that loads from a web address,
+  including one you added yourself; the image stays in the note inside the
+  app. Pictures that are files or embedded in the note are not touched.
+- The app now loads images only from the app itself, from data or blob
+  addresses, and from Gravatar avatars. It does not load images from other web
+  addresses. Images from files (file:) are still allowed.
+- Links in notes that start with tel:, Zoom, Teams, Slack or Obsidian open
+  their apps. A link that starts with anything else, such as file: or smb:,
+  does nothing.
+
+### Changed
+
+- If someone's name in a recording contains a line break or a tab, it is shown
+  on one line in the notes the AI writes.
+- If the chat assistant is asked to save a note that is only a web image, the
+  note says "(image removed)" instead of the save failing.
+- When you stop the reply, a web search that was waiting for your answer shows
+  as declined, and one you had already allowed shows as stopped.
+- Commitments no longer contain the words "marker removed" when someone says
+  something that looks like the app's own markers.
+
+### Fixed
+
+- In 1.46.0, the new **Commitments** step was skipped on any call longer than
+  about 20 minutes. Before the step ran, the app set aside the most time
+  writing the notes could ever need, and on long calls that left no time for
+  it. The notes are now written first, and the step uses the time that is left.
+  On four test calls it now finds 23 of the 30 commitments made in them, where
+  1.46.0 as released found 8.
+- On a computer too slow to finish the step, the app notices after the first
+  few lines and stops. **Commitments** is then written the way it was in
+  1.45.0, and the rest of the notes are unchanged. Writing notes for the
+  longest test call (about 70 minutes) took about 9.5 minutes, up from about
+  7.5.
+- If the step checks every candidate line and finds no commitments, the notes
+  keep the section the AI wrote from the whole call, instead of "None made."
+  next to action items in other sections.
+- While the step runs, the progress indicator stays on "Writing" instead of
+  going back to "Reading the transcript".
+
+## [1.46.0] - 2026-12-03
+
+### Changed
+
+- For recordings in English, the **Commitments** section is now built by a
+  separate step. The app picks out each line where someone sounds like they
+  are taking something on ("I'll send it", "let me check", "we're going to...")
+  and asks the AI about those lines a few at a time, instead of asking it to
+  remember every promise in a whole call at once. On four test calls a
+  pre-release version found 24 of the 30 commitments made in them, up from 5.
+  As released, the step was skipped on long calls and found 8; see 1.47.0.
+- Each item under **Commitments** names who will do it and shows the time in
+  the call where it was said. Items said as a plain "I'll..." by the person
+  who will do it, where the AI named that person, are marked High; the rest are
+  marked Medium. A deadline is
+  shown only when it was said in the conversation.
+- A list of action items repeated under Topics, TL;DR or Gaps & Risks now only
+  loses the items that Commitments already has. Anything else stays where it
+  was.
+- Writing notes for a long English call takes longer. If there is not enough
+  time left for this step, or it fails or only finishes part of the lines, the
+  **Commitments** section is written the way it was in 1.45.0, from a question
+  about the whole call. A section never says "None made." unless every
+  candidate line was checked and none was a commitment.
+- Recordings where more than 15% of the words are not English are also written
+  the way they were before.
+- Line breaks (including the U+2028 and U+2029 separators) inside one turn of
+  the transcript are now replaced by a space before the transcript is given to
+  the AI, for every language. This stops a spoken line break from forging a
+  second transcript line. A turn that had a line break reads slightly
+  differently to the AI than in 1.45.0.
+
+Recordings in other languages keep the 1.45.0 way of writing **Commitments**.
+Notes written before this version are unchanged; use **Regenerate notes** to
+redo a meeting's commitments.
+
+## [1.45.0] - 2026-12-03
+
+### Fixed
+
+- Recordings that ran across several calls are now recognised even when the
+  calls are hours or days apart, or when stray noises sit in the silence
+  between them. Before, a recording left running over several calls was
+  usually treated as one call.
+- Calls whose speakers aren't named are now told apart by who is speaking, so
+  a change of voices counts as a new call even without names.
+
+### Changed
+
+- A recording's notes now wait only when its transcript shows a call ending: a
+  goodbye, a greeting, or different people speaking. This avoids one long set
+  of notes that mixes different meetings, and the recording shows "Waiting for
+  a split" in the notes list until you split it or choose **Keep as one
+  recording**. A long silence on its own is offered as a split, but the notes
+  are still written.
+- **Split** now opens a list of the places where a call seems to end, with the
+  time and the first line after each. Tick the ones you want, and only those
+  are split. The ones you leave unticked count as "keep together": they are
+  not offered again, and notes are not held back for them.
+- To split joined calls yourself, point at any line of the transcript and click
+  the scissors. While recording, press **NEXT** on the recorder to start a new
+  note at that moment. The banner now says so.
+- If you can't split yet because the transcript is still being prepared, the
+  banner says so instead of just greying out the button.
+- **Reprocess** on a single note writes its notes as asked, even for a
+  recording that looks like several calls. **Reprocess all** leaves the
+  existing notes of a recording that is waiting for a split unchanged.
+- If you change the speakers of a waiting recording so it no longer shows a
+  call ending, its notes are now written, and "Waiting for a split" updates in
+  the notes list.
+- Dating the pieces of a split is now right for every split, including a
+  part that was split again, or split into several pieces at once.
+
+## [1.44.0] - 2026-12-03
+
+### Changed
+
+- When you rename a speaker, merge two speakers, or a voice is recognised, the
+  meeting's notes switch to the new name, including notes you have edited
+  yourself. Only the old name itself is replaced: the rest of your notes are
+  left exactly as they are, and the AI is no longer run again to do it.
+- A meeting title the AI wrote follows the rename too. A title you typed
+  yourself is never changed, and neither is a title written before this
+  version until the AI writes one again.
+- Names inside quotation marks, code and links in your notes are left alone.
+  "Speaker 2" and the like are still replaced inside quotation marks, because
+  nobody says them out loud.
+- A speaker's name is now the same in exports and in what other apps read from
+  your notes as it is in the transcript, after you merge two voice profiles.
+- Notes do not follow a rename away from a name that is also a common word,
+  such as "Will", "May" or "Mark", because that would also change sentences
+  that merely use the word. The same goes for a name that starts or ends with
+  Chinese or Japanese characters, which can't be told apart from a longer
+  name. Use **Regenerate notes** for those.
+
+### Removed
+
+- The setting "Auto-regenerate notes after renaming speakers". Renames now
+  update notes without regenerating them, so the setting no longer did
+  anything. If the transcript's words (not just a name) change while notes are
+  being written, notes you have not edited are still regenerated.
+
+Notes written before this version follow renames you make from now on. A name
+that was already out of date before you updated stays as it is; **Regenerate
+notes** writes those notes again.
+
+## [1.43.0] - 2026-12-03
+
+### Changed
+
+- Meeting notes point at the right moment more often. When a quote's
+  timestamp is off, it moves to the line where those words were actually said,
+  as long as they were said in only one place. Timestamps written as ranges or
+  lists, such as [20:20-20:53] or [03:38, 10:36], become single moments. On four
+  real calls, timestamps pointing at the wrong line fell from 21 to 5, and
+  ranges and lists fell from 31 to none.
+- Your own words are credited to you more reliably. While writing the notes,
+  the app labels your lines "Recorder" so the model stops confusing your label
+  with people saying "you"; the finished notes still call you "you". On three of
+  the four test calls, lines wrongly credited to someone else fell from 6 to 2.
+  Very long recordings that join several calls together still get some of
+  these wrong.
+- The notes list more commitments: up to twelve instead of four, including
+  plans like "we're going to" or "let me" and arranging a follow-up. Saying
+  when you're free, or something already done, no longer counts. The model
+  still misses many commitments on long calls, and lists some remarks that
+  aren't commitments.
+- Fewer stray working words: labels such as "Driver:" or "Missing outcomes:"
+  that the model sometimes left at the start of a line are removed, and the
+  text after them stays.
+- Gaps & Risks and Dynamics leave out greetings, holidays and scheduling chatter
+  for meetings that are not interviews or evaluations.
+- A name someone only mentioned is written as, for example, "Speaker 3
+  (introduced themselves as Jay)" instead of being given to a speaker.
+- Tidier notes: an action item already in Commitments isn't repeated under
+  Topics (an item only Topics had is moved into Commitments, never lost); a list
+  item repeated word for word in the same list is written once; repeated or
+  empty headings in the shorter notes for very long calls are merged or removed.
+
+### Fixed
+
+- Some recordings showed timestamps as very long numbers, such as
+  [29735764535:35], because they stored clock times instead of seconds from the
+  start. The notes now count from the start of the recording, or from the first
+  line when the start isn't known. The transcript view and exports are
+  unchanged.
+- Timestamps past 999 minutes, which only joined recordings reach, are now
+  checked against the transcript like any other, so an invented one can't stay
+  in the notes.
+
+## [1.42.2] - 2026-12-02
+
+### Fixed
+
+- Opening a meeting no longer copies its notes into the meeting you had open
+  before it. Since 1.35.0, moving from one meeting to another could replace the
+  first meeting's notes with the second's. If a meeting's notes describe a
+  different call, open that meeting and click **Regenerate notes** to write
+  them again from its own transcript. Do this after updating, so the fixed
+  version keeps them. Notes you had edited by hand in an affected meeting
+  can't be brought back this way.
+- Opening a note no longer saves it. Just viewing a note used to rewrite it in
+  a slightly different format, which made the app think you had edited it and
+  stop updating those notes automatically after you renamed a speaker. Notes
+  that were already rewritten this way stay as they are; **Regenerate notes**
+  still updates them.
+
+## [1.42.1] - 2026-12-02
+
+### Fixed
+
+- The processing bar at the bottom of the window no longer shows a finished
+  meeting as still processing. After a re-transcription kept your original
+  transcript, the bar could keep a spinner and a timer running for that meeting
+  for hours, and count finished or failed meetings as queued. It now shows only
+  work that is running or waiting, and a meeting you reprocess or retry starts
+  its timer from zero.
+
+## [1.42.0] - 2026-11-23
+
+### Changed
+
+- On Apple Silicon Macs, long calls now get the same full meeting notes as
+  short ones: a TL;DR, topics with timestamps, commitments, and gaps and risks.
+  Before, any call over about an hour and a half fell back to a shorter summary
+  with no timestamps. The app was holding the local model to about a quarter of
+  the working memory its own limit allows, because it overestimated what that
+  memory costs about three times over. With the estimate corrected, the model
+  reads a call of two hours or more in one go, depending on how much is said.
+  It uses up to about 1.5 GB for this, up from about 0.5 GB, which is still
+  within the limit the app has always set for it.
+- Notes for very long calls are given more time to finish, because the model
+  needs several minutes just to read a two-hour transcript before it starts
+  writing. If you dictate during those minutes, your dictation may be
+  pasted without the AI cleanup.
+- If writing the full notes for a long call fails, the shorter notes always get
+  at least ten minutes to finish, so a slow attempt can no longer leave the
+  call with no notes at all.
+- On macOS the local model's saved conversation cache is capped at 2 GB, down
+  from 8 GB.
+
 ## [1.41.0] - 2026-11-22
 
 ### Changed
@@ -330,7 +635,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A new **Context** section in Settings, with two free-text boxes that tell OpenWhispr about your
   world. **General context** — your team, your projects, the words you use — is given to the models
   that write your meeting notes and note titles, detect the meeting type, and answer in the chat
-  agent, so "Molly" comes back as Molly Finn rather than an unfamiliar name. **Dictation context**
+  agent, so "Alex" comes back as Alex Morgan rather than an unfamiliar name. **Dictation context**
   holds your preferred spellings and is used when a dictation is cleaned up.
 - Both boxes are stored on your machine and are available to meeting notes even with the control
   panel closed. What you write there is sent to whichever model you have configured — so with a
