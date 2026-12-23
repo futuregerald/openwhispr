@@ -1890,7 +1890,8 @@
       "deleteTitle": "フォルダを削除しますか？",
       "deleteDescription": "「{{name}}」と {{count}} 件のノートを完全に削除します。この操作は取り消せません。",
       "deleteDescriptionEmpty": "「{{name}}」を完全に削除します。この操作は取り消せません。",
-      "deleteConfirm": "フォルダとノートを削除"
+      "deleteConfirm": "フォルダとノートを削除",
+      "deleteRestoresCombined": "このフォルダ内の結合メモ {{count}} 件は、元の通話に戻ります。"
     },
     "list": {
       "title": "ノート",
@@ -2205,6 +2206,72 @@
       "controlTooShort": "この録音はAIの自己確認には短すぎます。AIの回答を慎重に確認してください。",
       "resume": "確認を再開",
       "confirmFirstRegenerated": "最初の部分：分割後にタイトルが書き直されます"
+    },
+    "combine": {
+      "contentHeading": "通話 {{k}} · {{title}}",
+      "divider": "通話 {{k}} · {{title}} · {{time}}",
+      "speakerSuffix": "{{name}}（{{k}}）",
+      "selection": {
+        "count": "{{count}} 件を選択中",
+        "combine": "{{count}} 件の通話を結合",
+        "clear": "選択を解除",
+        "startFromMenu": "結合する相手を選ぶ…",
+        "notMeeting": "結合できるのは会議メモだけです",
+        "recording": "録音中のメモは結合できません"
+      },
+      "dialog": {
+        "title": "通話を結合",
+        "intro": "これらの通話を 1 つのメモにまとめ、すべての行を時刻順に並べます。",
+        "addCall": "通話を追加…",
+        "addCallSearch": "会議を検索",
+        "addCallEmpty": "他の会議は見つかりません",
+        "callLine": "{{time}} · {{length}} · 話者 {{speakers}} 人",
+        "remove": "削除",
+        "titleLabel": "タイトル",
+        "titleFromCall": "通話のタイトルを使う",
+        "titleCustom": "タイトルを入力",
+        "titlePlaceholder": "結合したメモのタイトル",
+        "titleGenerate": "タイトルを自動で作成",
+        "meetingType": "会議の種類",
+        "noMeetingType": "種類なし",
+        "folder": "フォルダ",
+        "confirm": "元のメモは非表示で保管されます。「再び分ける」で元に戻せます。",
+        "submit": "{{count}} 件の通話を結合",
+        "combining": "結合中…",
+        "done": "通話を結合しました",
+        "failed": "通話を結合できませんでした",
+        "undo": "元に戻す",
+        "cancel": "キャンセル"
+      },
+      "ineligible": {
+        "count": "2〜10 件の通話を選んでください",
+        "notFound": "このメモはもう存在しません",
+        "notMeeting": "会議メモではありません",
+        "hidden": "すでに結合済みのメモの一部です",
+        "combinedWithSources": "すでに他の通話から結合されています。先に分けてください",
+        "recording": "録音中です",
+        "pipeline": "メモまたはタイトルを作成中です",
+        "timestamps": "文字起こしに使える時刻がありません"
+      },
+      "header": {
+        "combinedFrom": "{{count}} 件の通話から結合",
+        "sources": "元の通話",
+        "separate": "再び分ける",
+        "separateTitle": "元の通話に分けますか？",
+        "separateConfirm": "結合したメモと、その中で変更した内容（チャットを含む）は削除されます。元のメモはそのままの状態で戻ります。",
+        "separateSplit": "このメモは分割されています。元に戻すには、分割した部分を結合するか削除してください。",
+        "separated": "元の通話を復元しました",
+        "separateFailed": "このメモを分けられませんでした"
+      },
+      "delete": {
+        "title": "結合したメモを削除しますか？",
+        "description": "このメモは {{count}} 件の通話から結合されました。",
+        "restore": "元の通話を復元する",
+        "alsoDelete": "元の通話 {{count}} 件も削除する",
+        "keepHidden": "元の通話は非表示のままにする",
+        "confirm": "削除",
+        "cancel": "キャンセル"
+      }
     }
   },
   "dictionary": {

@@ -1779,7 +1779,8 @@
       "deleteTitle": "刪除資料夾？",
       "deleteDescription": "這將永久刪除「{{name}}」及其 {{count}} 則筆記。此操作無法復原。",
       "deleteDescriptionEmpty": "這將永久刪除「{{name}}」。此操作無法復原。",
-      "deleteConfirm": "刪除資料夾和筆記"
+      "deleteConfirm": "刪除資料夾和筆記",
+      "deleteRestoresCombined": "此資料夾中的 {{count}} 則合併筆記將還原其原始通話。"
     },
     "list": {
       "title": "筆記",
@@ -2205,6 +2206,72 @@
       "controlTooShort": "這段錄音太短，無法進行 AI 自我檢查，請謹慎看待它的回答。",
       "resume": "繼續檢查",
       "confirmFirstRegenerated": "第一部分：分割後將重新產生標題"
+    },
+    "combine": {
+      "contentHeading": "通話 {{k}} · {{title}}",
+      "divider": "通話 {{k}} · {{title}} · {{time}}",
+      "speakerSuffix": "{{name}}（{{k}}）",
+      "selection": {
+        "count": "已選取 {{count}} 項",
+        "combine": "合併 {{count}} 個通話",
+        "clear": "清除",
+        "startFromMenu": "與…合併",
+        "notMeeting": "只能合併會議筆記",
+        "recording": "仍在錄製的筆記無法合併"
+      },
+      "dialog": {
+        "title": "合併通話",
+        "intro": "這些通話將合併成一則筆記，所有內容依時間排序。",
+        "addCall": "新增通話…",
+        "addCallSearch": "搜尋會議",
+        "addCallEmpty": "找不到其他會議",
+        "callLine": "{{time}} · {{length}} · {{speakers}} 位發言者",
+        "remove": "移除",
+        "titleLabel": "標題",
+        "titleFromCall": "沿用某個通話的標題",
+        "titleCustom": "輸入標題",
+        "titlePlaceholder": "合併後筆記的標題",
+        "titleGenerate": "幫我寫一個標題",
+        "meetingType": "會議類型",
+        "noMeetingType": "無類型",
+        "folder": "資料夾",
+        "confirm": "原始筆記會被隱藏保存。使用「重新拆分」即可還原。",
+        "submit": "合併 {{count}} 個通話",
+        "combining": "正在合併…",
+        "done": "通話已合併",
+        "failed": "無法合併這些通話",
+        "undo": "復原",
+        "cancel": "取消"
+      },
+      "ineligible": {
+        "count": "請選擇 2 到 10 個通話",
+        "notFound": "這則筆記已不存在",
+        "notMeeting": "不是會議筆記",
+        "hidden": "已屬於一則合併筆記",
+        "combinedWithSources": "已由其他通話合併而成，請先拆分",
+        "recording": "仍在錄製",
+        "pipeline": "筆記或標題仍在產生中",
+        "timestamps": "逐字稿中沒有可用的時間"
+      },
+      "header": {
+        "combinedFrom": "由 {{count}} 個通話合併",
+        "sources": "原始通話",
+        "separate": "重新拆分",
+        "separateTitle": "拆分為原始通話？",
+        "separateConfirm": "合併後的筆記以及你在其中做的所有修改（包括聊天）都會被刪除。原始筆記會原樣還原。",
+        "separateSplit": "這則筆記已被分割。請合併或刪除其各部分以還原原始筆記。",
+        "separated": "已還原原始通話",
+        "separateFailed": "無法拆分這則筆記"
+      },
+      "delete": {
+        "title": "刪除合併的筆記？",
+        "description": "這則筆記由 {{count}} 個通話合併而成。",
+        "restore": "還原原始通話",
+        "alsoDelete": "同時刪除 {{count}} 個原始通話",
+        "keepHidden": "保持原始通話隱藏",
+        "confirm": "刪除",
+        "cancel": "取消"
+      }
     }
   },
   "dictionary": {

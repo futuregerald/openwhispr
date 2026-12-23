@@ -1,6 +1,6 @@
 export interface NoteSaveQueue<F extends object = Record<string, unknown>> {
   schedule(noteId: number, fields: F): void;
-  flush(): void;
+  flush(): Promise<void>;
   cancel(noteId: number): void;
   hasPending(noteId: number): boolean;
 }

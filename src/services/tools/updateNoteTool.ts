@@ -50,6 +50,13 @@ export const updateNoteTool: ToolDefinition = {
       if (!note) {
         return { success: false, data: null, displayText: `Note with ID ${id} not found` };
       }
+      if (note.combined_into_note_id != null) {
+        return {
+          success: false,
+          data: { id, combinedInto: note.combined_into_note_id },
+          displayText: `Note ${id} was combined into note ${note.combined_into_note_id} and can't be changed; update that note instead`,
+        };
+      }
 
       const content = stripNoteContent(requestedContent, {
         storedTexts: [note.content, note.enhanced_content],

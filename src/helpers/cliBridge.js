@@ -6,6 +6,7 @@ const crypto = require("crypto");
 const debugLogger = require("./debugLogger");
 const { isPortAvailable } = require("../utils/serverUtils");
 const { CONTEXT_BLOCK_MARKERS } = require("./userContextBlock.js");
+const { combinedIntoOf } = require("./noteVisibility");
 
 const ANNOUNCE_BATCH = 5;
 
@@ -245,6 +246,10 @@ class CliBridge {
       sendV1Error(res, 400, "validation_error", err.message);
       return;
     }
+    if (err.code === "HIDDEN") {
+      sendV1Error(res, 409, "combined_note_hidden", err.message);
+      return;
+    }
     debugLogger.error("CLI bridge route error", { error: err.message }, "cli-bridge");
     sendV1Error(res, 500, "internal_error", err.message || "Internal server error");
   }
@@ -300,6 +305,16 @@ class CliBridge {
       const q = (query.get("q") || "").trim();
       if (!q) throw validationError("Search query is required");
       return q;
+    };
+
+    const refuseHidden = (noteId) => {
+      const combinedInto = combinedIntoOf(db.getNote(noteId));
+      if (combinedInto == null) return;
+      const err = new Error(
+        `Note ${noteId} was combined into note ${combinedInto} and is read-only; use note ${combinedInto} instead`
+      );
+      err.code = "HIDDEN";
+      throw err;
     };
 
     const requireSuccess = (result, message) => {
@@ -379,6 +394,8 @@ class CliBridge {
           err.code = "NOT_FOUND";
           throw err;
         }
+        const combinedInto = combinedIntoOf(note);
+        if (combinedInto != null) return { data: { id, combinedInto } };
         return { data: note };
       }),
       exact(
@@ -403,6 +420,7 @@ class CliBridge {
       ),
       param("PATCH", "/v1/notes/", "", "id", ({ params, body }) => {
         const id = requireId(params, "note");
+        refuseHidden(id);
         const { enhanced_base_digest: baseDigest, ...updates } = body || {};
         if (typeof updates.enhanced_content === "string") {
           const rebased = ipc.noteSpeakerNameSync?.rebaseIncoming(
@@ -422,6 +440,7 @@ class CliBridge {
       }),
       param("DELETE", "/v1/notes/", "", "id", ({ params }) => {
         const id = requireId(params, "note");
+        refuseHidden(id);
         const result = ipc.deleteNoteInternal(id);
         requireSuccess(result, `Note ${id} not found`);
         return NO_CONTENT;
@@ -616,6 +635,7 @@ class CliBridge {
           err.code = "NOT_FOUND";
           throw err;
         }
+        refuseHidden(noteId);
 
         const announce = (id) => {
           const updated = db.getNote(id);

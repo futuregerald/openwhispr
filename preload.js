@@ -70,7 +70,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   deleteTranscriptionAudio: (id) => ipcRenderer.invoke("delete-transcription-audio", id),
   getAudioStorageUsage: () => ipcRenderer.invoke("get-audio-storage-usage"),
   deleteAllAudio: () => ipcRenderer.invoke("delete-all-audio"),
-  getNoteAudioPaths: (noteId) => ipcRenderer.invoke("get-note-audio-paths", noteId),
+  getNoteAudioPaths: (noteId, sourceNoteId) =>
+    ipcRenderer.invoke("get-note-audio-paths", noteId, sourceNoteId),
   deleteNoteAudio: (noteId) => ipcRenderer.invoke("delete-note-audio", noteId),
   retranscribeMeetingNote: (noteId, options) =>
     ipcRenderer.invoke("retranscribe-meeting-note", noteId, options),
@@ -127,7 +128,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   getNotes: (noteType, limit, folderId) =>
     ipcRenderer.invoke("db-get-notes", noteType, limit, folderId),
   updateNote: (id, updates) => ipcRenderer.invoke("db-update-note", id, updates),
-  deleteNote: (id) => ipcRenderer.invoke("db-delete-note", id),
+  deleteNote: (id, options) => ipcRenderer.invoke("db-delete-note", id, options),
   exportNote: (noteId, format) => ipcRenderer.invoke("export-note", noteId, format),
   exportTranscript: (noteId, format) => ipcRenderer.invoke("export-transcript", noteId, format),
   exportDictionary: (words) => ipcRenderer.invoke("export-dictionary", words),
@@ -379,6 +380,13 @@ contextBridge.exposeInMainWorld("electronAPI", {
   splitNoteAtLine: (noteId, lineIndex, titles, expectedText) =>
     ipcRenderer.invoke("split-note-at-line", noteId, lineIndex, titles, expectedText),
   dismissNoteCallSplit: (noteId) => ipcRenderer.invoke("dismiss-note-call-split", noteId),
+  combineNotes: (payload) => ipcRenderer.invoke("combine-notes", payload),
+  checkCombineEligibility: (sourceIds) =>
+    ipcRenderer.invoke("check-combine-eligibility", sourceIds),
+  separateCombinedNote: (noteId) => ipcRenderer.invoke("separate-combined-note", noteId),
+  getCombinedSources: (noteId) => ipcRenderer.invoke("get-combined-sources", noteId),
+  countFolderCombinedRestores: (folderId) =>
+    ipcRenderer.invoke("count-folder-combined-restores", folderId),
   reprocessAllMeetings: () => ipcRenderer.invoke("reprocess-all-meetings"),
   regenerateNotes: (noteId, meetingTypeId) =>
     ipcRenderer.invoke("regenerate-notes", noteId, meetingTypeId),

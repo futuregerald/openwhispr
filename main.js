@@ -417,6 +417,12 @@ async function startApp() {
   });
 
   try {
+    ipcHandlers?.announceStartupCombineRestores?.();
+  } catch (error) {
+    debugLogger.error("Could not announce restored original calls", { error: error.message });
+  }
+
+  try {
     ipcHandlers?.databaseManager?.startTranscriptSegmentIndexer();
     startTranscriptSegmentBackfill(ipcHandlers?.databaseManager);
   } catch (error) {
@@ -632,9 +638,12 @@ async function startApp() {
   qdrantManager.onReady((port) => {
     const vectorIndex = require("./src/helpers/vectorIndex");
     vectorIndex.init(port);
-    vectorIndex.ensureCollection().catch((err) => {
-      debugLogger.debug("Qdrant collection setup error (non-fatal)", { error: err.message });
-    });
+    vectorIndex
+      .ensureCollection()
+      .then(() => ipcHandlers?.reconcileCombinedVectors?.())
+      .catch((err) => {
+        debugLogger.debug("Qdrant collection setup error (non-fatal)", { error: err.message });
+      });
   });
   if (qdrantManager.isAvailable()) {
     qdrantManager.start().catch((err) => {

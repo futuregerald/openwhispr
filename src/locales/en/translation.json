@@ -1857,7 +1857,8 @@
       "deleteTitle": "Delete folder?",
       "deleteDescription": "This will permanently delete \"{{name}}\" and its {{count}} note(s). This cannot be undone.",
       "deleteDescriptionEmpty": "This will permanently delete \"{{name}}\". This cannot be undone.",
-      "deleteConfirm": "Delete folder and notes"
+      "deleteConfirm": "Delete folder and notes",
+      "deleteRestoresCombined": "{{count}} combined notes in this folder will give back their original calls."
     },
     "list": {
       "title": "Notes",
@@ -2283,6 +2284,72 @@
       "controlTooShort": "This recording is too short for the AI's self-check, so take its answers with care.",
       "resume": "Resume checking",
       "confirmFirstRegenerated": "First part: title will be written again after the split"
+    },
+    "combine": {
+      "contentHeading": "Call {{k}} · {{title}}",
+      "divider": "Call {{k}} · {{title}} · {{time}}",
+      "speakerSuffix": "{{name}} ({{k}})",
+      "selection": {
+        "count": "{{count}} selected",
+        "combine": "Combine {{count}} calls",
+        "clear": "Clear",
+        "startFromMenu": "Combine with…",
+        "notMeeting": "Only meeting notes can be combined",
+        "recording": "A note that is still recording can't be combined"
+      },
+      "dialog": {
+        "title": "Combine calls",
+        "intro": "These calls become one note, with every line in time order.",
+        "addCall": "Add a call…",
+        "addCallSearch": "Search meetings",
+        "addCallEmpty": "No other meetings found",
+        "callLine": "{{time}} · {{length}} · {{speakers}} speakers",
+        "remove": "Remove",
+        "titleLabel": "Title",
+        "titleFromCall": "Keep a call's title",
+        "titleCustom": "Type a title",
+        "titlePlaceholder": "Title for the combined note",
+        "titleGenerate": "Write a title for me",
+        "meetingType": "Meeting type",
+        "noMeetingType": "No type",
+        "folder": "Folder",
+        "confirm": "The original notes are kept hidden. Use Separate again to restore them.",
+        "submit": "Combine {{count}} calls",
+        "combining": "Combining…",
+        "done": "Calls combined",
+        "failed": "Couldn't combine these calls",
+        "undo": "Undo",
+        "cancel": "Cancel"
+      },
+      "ineligible": {
+        "count": "Pick between 2 and 10 calls",
+        "notFound": "This note no longer exists",
+        "notMeeting": "Not a meeting note",
+        "hidden": "Already part of a combined note",
+        "combinedWithSources": "Already combined from other calls; separate it first",
+        "recording": "Still recording",
+        "pipeline": "Notes or a title are still being written",
+        "timestamps": "Its transcript has no usable times"
+      },
+      "header": {
+        "combinedFrom": "Combined from {{count}} calls",
+        "sources": "Original calls",
+        "separate": "Separate again",
+        "separateTitle": "Separate into the original calls?",
+        "separateConfirm": "The combined note and anything you changed in it, including its chat, is removed. The original notes come back exactly as they were.",
+        "separateSplit": "This note has been split. Combine its parts or delete them to restore the originals.",
+        "separated": "Original calls restored",
+        "separateFailed": "Couldn't separate this note"
+      },
+      "delete": {
+        "title": "Delete combined note?",
+        "description": "This note was combined from {{count}} calls.",
+        "restore": "Restore the original calls",
+        "alsoDelete": "Also delete the {{count}} original calls",
+        "keepHidden": "Keep the originals hidden",
+        "confirm": "Delete",
+        "cancel": "Cancel"
+      }
     }
   },
   "dictionary": {

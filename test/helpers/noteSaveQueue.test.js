@@ -136,3 +136,41 @@ test("a synchronous throw from write is contained", () => {
   assert.doesNotThrow(() => queue.flush());
   assert.equal(queue.hasPending(1), false);
 });
+
+test("flush returns a promise that settles only after the pending write has finished", async () => {
+  let finishWrite;
+  const order = [];
+  const queue = createNoteSaveQueue({
+    write: () =>
+      new Promise((resolve) => {
+        finishWrite = () => {
+          order.push("written");
+          resolve();
+        };
+      }),
+    delayMs: 1000,
+    timers: { setTimeout: () => 1, clearTimeout: () => {} },
+  });
+  queue.schedule(7, { title: "Draft" });
+
+  const flushed = queue.flush().then(() => order.push("flushed"));
+  await Promise.resolve();
+  assert.deepEqual(order, []);
+  finishWrite();
+  await flushed;
+  assert.deepEqual(order, ["written", "flushed"]);
+});
+
+test("flush with nothing pending resolves at once, and a failed write still settles it", async () => {
+  const errors = [];
+  const queue = createNoteSaveQueue({
+    write: () => Promise.reject(new Error("disk full")),
+    delayMs: 1000,
+    timers: { setTimeout: () => 1, clearTimeout: () => {} },
+    onError: (error) => errors.push(error.message),
+  });
+  assert.equal(await queue.flush(), undefined);
+  queue.schedule(3, { content: "x" });
+  await queue.flush();
+  assert.deepEqual(errors, ["disk full"]);
+});

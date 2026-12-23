@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo, useReducer } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Plus,
@@ -46,6 +46,10 @@ import NoteEditor from "./NoteEditor";
 import ActionPicker from "./ActionPicker";
 import ActionManagerDialog from "./ActionManagerDialog";
 import AddNotesToFolderDialog from "./AddNotesToFolderDialog";
+import CombineCallsDialog, { type CombinedOutcome } from "./CombineCallsDialog";
+import CombineDeleteDialog, { type CombineDeleteRequest } from "./CombineDeleteDialog";
+import { clickIntent, emptySelection, selectionReducer } from "../../helpers/noteSelection";
+import type { CombineDeleteOption } from "../../types/electron";
 import { useActionProcessing } from "../../hooks/useActionProcessing";
 import { useSettingsStore, selectResolvedNoteFormatting } from "../../stores/settingsStore";
 import { useFolderManagement } from "../../hooks/useFolderManagement";
@@ -215,14 +219,19 @@ export default function PersonalNotesView({
   const { confirmDialog, showConfirmDialog, hideConfirmDialog } = useDialogs();
 
   const requestDeleteFolder = useCallback(
-    (folder: { id: number; name: string }) => {
+    async (folder: { id: number; name: string }) => {
       const count = folderCounts[folder.id] ?? 0;
+      const restores = (await window.electronAPI.countFolderCombinedRestores?.(folder.id)) ?? 0;
+      const base =
+        count > 0
+          ? t("notes.folders.deleteDescription", { name: folder.name, count })
+          : t("notes.folders.deleteDescriptionEmpty", { name: folder.name });
       showConfirmDialog({
         title: t("notes.folders.deleteTitle"),
         description:
-          count > 0
-            ? t("notes.folders.deleteDescription", { name: folder.name, count })
-            : t("notes.folders.deleteDescriptionEmpty", { name: folder.name }),
+          restores > 0
+            ? `${base} ${t("notes.folders.deleteRestoresCombined", { count: restores })}`
+            : base,
         confirmText: t("notes.folders.deleteConfirm"),
         variant: "destructive",
         onConfirm: () => handleDeleteFolder(folder.id),
@@ -566,13 +575,147 @@ export default function PersonalNotesView({
     loadFolders();
   }, [activeFolderId, loadFolders]);
 
+  const [selection, dispatchSelection] = useReducer(selectionReducer, emptySelection);
+  const [combineIds, setCombineIds] = useState<number[] | null>(null);
+  const [deleteRequest, setDeleteRequest] = useState<CombineDeleteRequest | null>(null);
+  const isMac = navigator.platform.startsWith("Mac");
+
+  const visibleIdsKey = notes.map((n) => n.id).join(",");
+  useEffect(() => {
+    dispatchSelection({
+      type: "prune",
+      visibleIds: visibleIdsKey ? visibleIdsKey.split(",").map(Number) : [],
+    });
+  }, [visibleIdsKey]);
+
+  useEffect(() => {
+    if (selection.ids.length === 0) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") dispatchSelection({ type: "clear" });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selection.ids.length]);
+
+  const handleNoteClick = useCallback(
+    (noteId: number, event: React.MouseEvent) => {
+      const intent = clickIntent(event, isMac);
+      if (intent === "open") {
+        dispatchSelection({ type: "clear" });
+        setActiveNoteId(noteId);
+        return;
+      }
+      event.preventDefault();
+      if (intent === "toggle") {
+        dispatchSelection({ type: "toggle", id: noteId });
+      } else {
+        dispatchSelection({ type: "range", id: noteId, orderedIds: notes.map((n) => n.id) });
+      }
+    },
+    [isMac, notes]
+  );
+
+  const handleCombineWith = useCallback((noteId: number) => {
+    dispatchSelection({ type: "start", id: noteId });
+  }, []);
+
+  const selectedNotes = useMemo(
+    () => selection.ids.map((id) => notes.find((n) => n.id === id)).filter(Boolean),
+    [notes, selection.ids]
+  );
+  const selectionBlockedReason = selectedNotes.some((n) => n?.note_type !== "meeting")
+    ? t("notes.combine.selection.notMeeting")
+    : isTranscribing && selection.ids.includes(recordingNoteId ?? -1)
+      ? t("notes.combine.selection.recording")
+      : selection.ids.length < 2
+        ? t("notes.combine.ineligible.count")
+        : null;
+
+  const separateCombined = useCallback(
+    async (noteId: number) => {
+      await saveQueue.flush();
+      saveQueue.cancel(noteId);
+      const result = await window.electronAPI.separateCombinedNote?.(noteId);
+      if (result?.success) {
+        toast({ title: t("notes.combine.header.separated") });
+        loadFolders();
+      } else {
+        toast({ title: t("notes.combine.header.separateFailed"), variant: "destructive" });
+      }
+    },
+    [loadFolders, saveQueue, t, toast]
+  );
+
+  const requestSeparateCombined = useCallback(
+    (noteId: number) => {
+      showConfirmDialog({
+        title: t("notes.combine.header.separateTitle"),
+        description: t("notes.combine.header.separateConfirm"),
+        confirmText: t("notes.combine.header.separate"),
+        onConfirm: () => void separateCombined(noteId),
+      });
+    },
+    [separateCombined, showConfirmDialog, t]
+  );
+
+  const handleCombined = useCallback(
+    (outcome: CombinedOutcome) => {
+      for (const id of outcome.sourceIds) saveQueue.cancel(id);
+      dispatchSelection({ type: "clear" });
+      if (outcome.folderId != null && outcome.folderId !== activeFolderId) {
+        setActiveFolderId(outcome.folderId);
+      }
+      setActiveNoteId(outcome.combinedNoteId);
+      loadFolders();
+      toast({
+        title: t("notes.combine.dialog.done"),
+        duration: 10000,
+        action: (
+          <Button
+            size="sm"
+            variant="outline"
+            data-action="undo-combine"
+            onClick={() => void separateCombined(outcome.combinedNoteId)}
+          >
+            {t("notes.combine.dialog.undo")}
+          </Button>
+        ),
+      });
+    },
+    [activeFolderId, loadFolders, saveQueue, separateCombined, t, toast]
+  );
+
+  const deleteNow = useCallback(
+    async (id: number, originals?: CombineDeleteOption) => {
+      await saveQueue.flush();
+      saveQueue.cancel(id);
+      await window.electronAPI.deleteNote(id, originals ? { originals } : undefined);
+      loadFolders();
+    },
+    [loadFolders, saveQueue]
+  );
+
   const handleDelete = useCallback(
     async (id: number) => {
+      const note = notes.find((n) => n.id === id);
+      if (note?.transcript_origin_source === "combined") {
+        const info = await window.electronAPI.getCombinedSources?.(id);
+        const plan = info?.deleteOptions;
+        if (plan && plan.hiddenSourceCount > 0 && plan.defaultOption) {
+          setDeleteRequest({
+            noteId: id,
+            count: plan.hiddenSourceCount,
+            options: plan.options,
+            defaultOption: plan.defaultOption,
+          });
+          return;
+        }
+      }
       saveQueue.cancel(id);
       await window.electronAPI.deleteNote(id);
       loadFolders();
     },
-    [loadFolders, saveQueue]
+    [loadFolders, notes, saveQueue]
   );
 
   const handleMoveToFolder = useCallback(
@@ -1040,7 +1183,9 @@ export default function PersonalNotesView({
                   key={note.id}
                   note={note}
                   isActive={note.id === activeNoteId}
-                  onClick={() => setActiveNoteId(note.id)}
+                  onClick={(event) => handleNoteClick(note.id, event)}
+                  isSelected={selection.ids.includes(note.id)}
+                  onCombineWith={handleCombineWith}
                   onDelete={handleDelete}
                   folders={folders}
                   currentFolderId={activeFolderId}
@@ -1061,6 +1206,41 @@ export default function PersonalNotesView({
               ))
             )}
           </div>
+          {selection.ids.length > 0 && (
+            <div
+              data-selection-bar
+              className="shrink-0 border-t border-border/15 dark:border-white/4 px-3 py-2 space-y-1.5"
+            >
+              <p className="text-xs text-foreground/60">
+                {t("notes.combine.selection.count", { count: selection.ids.length })}
+              </p>
+              <div className="flex items-center gap-1.5">
+                <span className="flex-1" title={selectionBlockedReason ?? undefined}>
+                  <Button
+                    size="sm"
+                    className="w-full h-7 text-xs"
+                    data-action="combine-selected"
+                    disabled={selectionBlockedReason != null}
+                    onClick={() => setCombineIds([...selection.ids])}
+                  >
+                    {t("notes.combine.selection.combine", { count: selection.ids.length })}
+                  </Button>
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 text-xs"
+                  data-action="clear-selection"
+                  onClick={() => dispatchSelection({ type: "clear" })}
+                >
+                  {t("notes.combine.selection.clear")}
+                </Button>
+              </div>
+              {selectionBlockedReason && selection.ids.length >= 2 && (
+                <p className="text-[11px] text-muted-foreground">{selectionBlockedReason}</p>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -1121,6 +1301,7 @@ export default function PersonalNotesView({
               onCreateFolderAndMove={handleCreateFolderAndMove}
               splitRequest={splitRequest}
               onSplitRequestHandled={handleSplitRequestHandled}
+              onSeparateCombined={requestSeparateCombined}
               actionProcessingState={actionProcessingState}
               actionCurrentPass={actionCurrentPass}
               actionTotalPasses={actionTotalPasses}
@@ -1422,6 +1603,28 @@ export default function PersonalNotesView({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <CombineCallsDialog
+        open={combineIds != null}
+        sourceIds={combineIds ?? []}
+        folders={folders}
+        onOpenChange={(open) => {
+          if (!open) setCombineIds(null);
+        }}
+        onBeforeCombine={() => saveQueue.flush()}
+        onCombined={handleCombined}
+      />
+
+      <CombineDeleteDialog
+        request={deleteRequest}
+        onOpenChange={(open) => {
+          if (!open) setDeleteRequest(null);
+        }}
+        onConfirm={(noteId, originals) => {
+          setDeleteRequest(null);
+          void deleteNow(noteId, originals);
+        }}
+      />
 
       <ConfirmDialog
         open={confirmDialog.open}

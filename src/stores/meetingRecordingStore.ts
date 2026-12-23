@@ -38,6 +38,10 @@ export interface TranscriptSegment {
   speakerLocked?: boolean;
   speakerLockSource?: TranscriptSpeakerLockSource;
   dedupedAsEcho?: boolean;
+  rangeEnd?: number;
+  sourceNoteId?: number;
+  sourceTimestamp?: number;
+  sourceRangeEnd?: number;
 }
 
 export const SIDE_PANEL_BREAKPOINT_PX = 1024;

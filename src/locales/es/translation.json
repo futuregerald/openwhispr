@@ -1779,7 +1779,8 @@
       "deleteTitle": "¿Eliminar carpeta?",
       "deleteDescription": "Esto eliminará permanentemente \"{{name}}\" y sus {{count}} nota(s). Esta acción no se puede deshacer.",
       "deleteDescriptionEmpty": "Esto eliminará permanentemente \"{{name}}\". Esta acción no se puede deshacer.",
-      "deleteConfirm": "Eliminar carpeta y notas"
+      "deleteConfirm": "Eliminar carpeta y notas",
+      "deleteRestoresCombined": "{{count}} notas combinadas de esta carpeta devolverán sus llamadas originales."
     },
     "list": {
       "title": "Notas",
@@ -2205,6 +2206,72 @@
       "controlTooShort": "Esta grabación es demasiado corta para la autocomprobación de la IA, así que toma sus respuestas con cautela.",
       "resume": "Reanudar la comprobación",
       "confirmFirstRegenerated": "Primera parte: el título se volverá a escribir tras la división"
+    },
+    "combine": {
+      "contentHeading": "Llamada {{k}} · {{title}}",
+      "divider": "Llamada {{k}} · {{title}} · {{time}}",
+      "speakerSuffix": "{{name}} ({{k}})",
+      "selection": {
+        "count": "{{count}} seleccionadas",
+        "combine": "Combinar {{count}} llamadas",
+        "clear": "Borrar selección",
+        "startFromMenu": "Combinar con…",
+        "notMeeting": "Solo se pueden combinar notas de reuniones",
+        "recording": "No se puede combinar una nota que aún está grabando"
+      },
+      "dialog": {
+        "title": "Combinar llamadas",
+        "intro": "Estas llamadas se convierten en una sola nota, con cada línea en orden cronológico.",
+        "addCall": "Añadir una llamada…",
+        "addCallSearch": "Buscar reuniones",
+        "addCallEmpty": "No se encontraron otras reuniones",
+        "callLine": "{{time}} · {{length}} · {{speakers}} participantes",
+        "remove": "Quitar",
+        "titleLabel": "Título",
+        "titleFromCall": "Mantener el título de una llamada",
+        "titleCustom": "Escribir un título",
+        "titlePlaceholder": "Título de la nota combinada",
+        "titleGenerate": "Escríbeme un título",
+        "meetingType": "Tipo de reunión",
+        "noMeetingType": "Sin tipo",
+        "folder": "Carpeta",
+        "confirm": "Las notas originales se guardan ocultas. Usa Volver a separar para recuperarlas.",
+        "submit": "Combinar {{count}} llamadas",
+        "combining": "Combinando…",
+        "done": "Llamadas combinadas",
+        "failed": "No se pudieron combinar estas llamadas",
+        "undo": "Deshacer",
+        "cancel": "Cancelar"
+      },
+      "ineligible": {
+        "count": "Elige entre 2 y 10 llamadas",
+        "notFound": "Esta nota ya no existe",
+        "notMeeting": "No es una nota de reunión",
+        "hidden": "Ya forma parte de una nota combinada",
+        "combinedWithSources": "Ya está combinada a partir de otras llamadas; sepárala primero",
+        "recording": "Todavía está grabando",
+        "pipeline": "Todavía se están escribiendo las notas o el título",
+        "timestamps": "Su transcripción no tiene tiempos utilizables"
+      },
+      "header": {
+        "combinedFrom": "Combinada a partir de {{count}} llamadas",
+        "sources": "Llamadas originales",
+        "separate": "Volver a separar",
+        "separateTitle": "¿Separar en las llamadas originales?",
+        "separateConfirm": "Se eliminará la nota combinada y todo lo que cambiaste en ella, incluido su chat. Las notas originales vuelven exactamente como estaban.",
+        "separateSplit": "Esta nota se ha dividido. Combina sus partes o elimínalas para recuperar las originales.",
+        "separated": "Llamadas originales restauradas",
+        "separateFailed": "No se pudo separar esta nota"
+      },
+      "delete": {
+        "title": "¿Eliminar la nota combinada?",
+        "description": "Esta nota se combinó a partir de {{count}} llamadas.",
+        "restore": "Restaurar las llamadas originales",
+        "alsoDelete": "Eliminar también las {{count}} llamadas originales",
+        "keepHidden": "Mantener ocultas las originales",
+        "confirm": "Eliminar",
+        "cancel": "Cancelar"
+      }
     }
   },
   "dictionary": {

@@ -245,6 +245,10 @@ export const serializeTranscriptSegments = (segments) =>
       speakerLocked: segment.speakerLocked,
       speakerLockSource: segment.speakerLockSource,
       dedupedAsEcho: segment.dedupedAsEcho,
+      rangeEnd: segment.rangeEnd,
+      sourceNoteId: segment.sourceNoteId,
+      sourceTimestamp: segment.sourceTimestamp,
+      sourceRangeEnd: segment.sourceRangeEnd,
     }))
   );
 
@@ -275,6 +279,10 @@ export const parseTranscriptSegments = (raw, onError) => {
         speakerLocked: s.speakerLocked,
         speakerLockSource: s.speakerLockSource,
         dedupedAsEcho: s.dedupedAsEcho,
+        ...(s.rangeEnd !== undefined ? { rangeEnd: s.rangeEnd } : {}),
+        ...(s.sourceNoteId !== undefined ? { sourceNoteId: s.sourceNoteId } : {}),
+        ...(s.sourceTimestamp !== undefined ? { sourceTimestamp: s.sourceTimestamp } : {}),
+        ...(s.sourceRangeEnd !== undefined ? { sourceRangeEnd: s.sourceRangeEnd } : {}),
       }))
     );
   } catch (e) {

@@ -27,17 +27,21 @@ export const createNoteSaveQueue = ({
     if (onError) onError(err);
   };
 
+  /** @returns {Promise<void>} */
   const flush = () => {
     clearTimer();
-    if (!pending) return;
+    if (!pending) return Promise.resolve();
     const { noteId, fields } = pending;
     pending = null;
     try {
       const result = write(noteId, fields);
-      if (result && typeof result.then === "function") result.then(undefined, reportError);
+      if (result && typeof result.then === "function") {
+        return result.then(() => undefined, reportError);
+      }
     } catch (err) {
       reportError(err);
     }
+    return Promise.resolve();
   };
 
   return {

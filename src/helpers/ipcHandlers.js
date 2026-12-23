@@ -10,6 +10,7 @@ const NoteSpeakerNameSync = require("./noteSpeakerNameSync");
 const STARTUP_NAME_SYNC_DELAY_MS = 15000;
 const NOTE_ROW_CHANNELS = new Set(["note-updated", "note-added"]);
 const { JOB_KINDS } = require("./jobDispatch");
+const { isVisibleNote, combinedIntoOf } = require("./noteVisibility");
 const {
   STEP_ORDER,
   isPipelineStep,
@@ -407,6 +408,7 @@ class IPCHandlers {
   }
 
   _asyncVectorUpsert(note) {
+    if (!isVisibleNote(note)) return;
     setImmediate(() => {
       const vectorIndex = require("./vectorIndex");
       if (!vectorIndex.isReady()) return;
@@ -555,6 +557,7 @@ class IPCHandlers {
   }
 
   _asyncMirrorWrite(note) {
+    if (!isVisibleNote(note)) return;
     if (!this._noteFilesEnabled) {
       debugLogger.debug(
         "Mirror write skipped: note files disabled",
@@ -568,7 +571,12 @@ class IPCHandlers {
       const folderName = this._getFolderName(note.folder_id);
       markdownMirror.writeNote(note, folderName);
       if (note.transcript) {
-        markdownMirror.writeTranscript(note, folderName, this._buildSpeakerMappings(note.id));
+        markdownMirror.writeTranscript(
+          note,
+          folderName,
+          this._buildSpeakerMappings(note.id),
+          this._combinedSourcesForNote(note)
+        );
       }
     });
   }
@@ -591,6 +599,25 @@ class IPCHandlers {
       map[f.id] = f.name;
     }
     return map;
+  }
+
+  _combinedSourcesForNote(note) {
+    if (!note || note.transcript_origin_source !== "combined") return undefined;
+    let segments = [];
+    try {
+      segments = JSON.parse(note.transcript || "[]");
+    } catch {
+      return undefined;
+    }
+    if (!Array.isArray(segments)) return undefined;
+    const ids = [
+      ...new Set(
+        segments.map((segment) => segment && segment.sourceNoteId).filter(Number.isInteger)
+      ),
+    ];
+    return this.databaseManager
+      .combinedSourcesOf(ids)
+      .map((source) => ({ id: source.id, title: source.title, ordinal: source.ordinal }));
   }
 
   _buildSpeakerMappings(noteId) {
@@ -664,6 +691,55 @@ class IPCHandlers {
     for (const [reviewId, review] of this._splitReviews ?? []) {
       if (review.noteId === noteId) this._cancelSplitReview(reviewId);
     }
+  }
+
+  _recordingNoteId() {
+    return this.meetingDetectionEngine?._meetingRecording?.noteId ?? null;
+  }
+
+  _announceHidden(noteId) {
+    setImmediate(() => this.broadcastToWindows("note-deleted", { id: noteId }));
+    this._asyncVectorDelete(noteId);
+    this._asyncMirrorDelete(noteId);
+    this.notesRegenerationScheduler?.cancel?.(noteId);
+    this.noteSpeakerNameSync?.forgetBases?.(noteId);
+    this._cancelSplitReviewsOf(noteId);
+    this._notesAwaitingSplit?.delete(noteId);
+  }
+
+  _announceRestored(noteIds) {
+    for (const noteId of noteIds) this._notifyNoteCreated(this.databaseManager.getNote(noteId));
+  }
+
+  async _combineNotes(payload) {
+    const { combineNotes } = require("./combineNotes.js");
+    let result;
+    try {
+      result = await combineNotes({
+        databaseManager: this.databaseManager,
+        jobStore: this._jobStore,
+        recordingNoteId: this._recordingNoteId(),
+        sourceIds: payload?.sourceIds,
+        title: payload?.title,
+        meetingTypeId: payload?.meetingTypeId,
+        folderId: payload?.folderId,
+        calendarEventId: payload?.calendarEventId,
+      });
+    } catch (error) {
+      debugLogger.error("Combining notes failed", { error: error.message }, "notes");
+      return { success: false, reason: "failed", error: error.message };
+    }
+    if (!result.success) return result;
+
+    for (const noteId of result.sourceIds) this._announceHidden(noteId);
+    this._notifyNoteCreated(this.databaseManager.getNote(result.combinedNoteId));
+    const writesTitle = !payload?.title || payload.title.kind === "generate";
+    this.backgroundJobQueue.enqueueKind(
+      `post-call-retry-${result.combinedNoteId}`,
+      JOB_KINDS.POST_CALL_PIPELINE,
+      { noteId: result.combinedNoteId, fromStep: writesTitle ? "title" : "notes" }
+    );
+    return result;
   }
 
   async _startSplitReview(sender, noteId) {
@@ -827,12 +903,19 @@ class IPCHandlers {
     if (basePath) markdownMirror.init(basePath);
     const notes = this.databaseManager.getNotes(null, 99999);
     const speakerMappingsMap = {};
+    const combinedSourcesMap = {};
     for (const note of notes) {
       if (note.transcript) {
         speakerMappingsMap[note.id] = this._buildSpeakerMappings(note.id);
+        combinedSourcesMap[note.id] = this._combinedSourcesForNote(note);
       }
     }
-    markdownMirror.rebuildAll(notes, this._buildFolderMap(), speakerMappingsMap);
+    markdownMirror.rebuildAll(
+      notes,
+      this._buildFolderMap(),
+      speakerMappingsMap,
+      combinedSourcesMap
+    );
   }
 
   _getFolderName(folderId) {
@@ -1177,8 +1260,13 @@ class IPCHandlers {
       return { success: true };
     });
 
-    ipcMain.handle("get-note-audio-paths", async (_event, noteId) => {
-      const note = this.databaseManager.getNote(noteId);
+    ipcMain.handle("get-note-audio-paths", async (_event, noteId, sourceNoteId) => {
+      if (sourceNoteId != null && sourceNoteId !== noteId) {
+        if (!this.databaseManager.combineLineageHasSource(noteId, sourceNoteId)) {
+          return { micPath: null, systemPath: null, micUrl: null, systemUrl: null, refused: true };
+        }
+      }
+      const note = this.databaseManager.getNote(sourceNoteId ?? noteId);
       const micPath = note?.mic_audio_path || null;
       const systemPath = note?.system_audio_path || null;
       return {
@@ -1190,6 +1278,8 @@ class IPCHandlers {
     });
 
     ipcMain.handle("delete-note-audio", async (_event, noteId) => {
+      const hiddenAudio = this._hiddenRefusal(noteId);
+      if (hiddenAudio) return hiddenAudio;
       const {
         audioPathsOf,
         notesSharingAudioPaths,
@@ -1219,6 +1309,9 @@ class IPCHandlers {
       const { BrowserWindow } = require("electron");
       const note = this.databaseManager.getNote(noteId);
       if (!note) return { success: false, error: "Note not found" };
+      if (combinedIntoOf(note) != null) {
+        return { success: false, reason: "combined", combinedInto: combinedIntoOf(note) };
+      }
       if (isSliceOfSharedRecording(note)) {
         return {
           success: false,
@@ -1440,6 +1533,8 @@ class IPCHandlers {
     });
 
     ipcMain.handle("db-update-note", async (event, id, rawUpdates) => {
+      const hiddenUpdate = this._hiddenRefusal(id);
+      if (hiddenUpdate) return hiddenUpdate;
       const {
         enhanced_base_digest: baseDigest,
         title_generated: titleGenerated,
@@ -1478,9 +1573,25 @@ class IPCHandlers {
       return result?.note ? { ...result, note: withEnhancedDigest(result.note) } : result;
     });
 
-    ipcMain.handle("db-delete-note", async (event, id) => {
-      return this.deleteNoteInternal(id);
+    ipcMain.handle("db-delete-note", async (event, id, options) => {
+      return this.deleteNoteInternal(id, options);
     });
+
+    ipcMain.handle("separate-combined-note", async (_event, noteId) =>
+      this._separateCombinedNote(noteId)
+    );
+
+    ipcMain.handle("get-combined-sources", async (_event, noteId) =>
+      this._combinedSourcesInfo(noteId)
+    );
+
+    ipcMain.handle("count-folder-combined-restores", async (_event, folderId) =>
+      this.databaseManager.countCombinedRestoresInFolder(folderId)
+    );
+
+    ipcMain.handle("check-combine-eligibility", async (_event, sourceIds) =>
+      this._checkCombineEligibility(sourceIds)
+    );
 
     ipcMain.handle("db-search-notes", async (event, query, limit) => {
       return this.databaseManager.searchNotes(query, limit);
@@ -1528,6 +1639,7 @@ class IPCHandlers {
         for (const noteId of result.noteIds ?? []) {
           this._asyncVectorDelete(noteId);
         }
+        this._announceRestored(result.restoredNoteIds ?? []);
         setImmediate(() => {
           this.broadcastToWindows("folder-deleted", { id });
           if (this._noteFilesEnabled && folderName) {
@@ -1767,12 +1879,23 @@ class IPCHandlers {
 
         const transcriptFormatter = require("./transcriptFormatter");
         let exportContent;
+        const combinedSources = this._combinedSourcesForNote(note);
         if (format === "txt") {
-          exportContent = transcriptFormatter.formatTxt(note, segments, speakerMappings);
+          exportContent = transcriptFormatter.formatTxt(
+            note,
+            segments,
+            speakerMappings,
+            combinedSources
+          );
         } else if (format === "srt") {
           exportContent = transcriptFormatter.formatSrt(segments, speakerMappings);
         } else if (format === "md") {
-          exportContent = transcriptFormatter.formatMd(note, segments, speakerMappings);
+          exportContent = transcriptFormatter.formatMd(
+            note,
+            segments,
+            speakerMappings,
+            combinedSources
+          );
         } else {
           exportContent = transcriptFormatter.formatJson(note, segments, speakerMappings);
         }
@@ -7767,10 +7890,13 @@ class IPCHandlers {
     ipcMain.handle(
       "set-speaker-mapping",
       async (_event, noteId, speakerId, displayName, email, profileId) =>
+        this._hiddenRefusal(noteId) ??
         this._setSpeakerMapping(noteId, speakerId, displayName, email, profileId)
     );
 
     ipcMain.handle("remove-speaker-mapping", async (_event, noteId, speakerId) => {
+      const hiddenMapping = this._hiddenRefusal(noteId);
+      if (hiddenMapping) return hiddenMapping;
       this.databaseManager.removeSpeakerMapping(noteId, speakerId);
       return { success: true };
     });
@@ -7803,6 +7929,8 @@ class IPCHandlers {
     });
 
     ipcMain.handle("save-note-speaker-embeddings", async (_event, noteId, embeddingsObj) => {
+      const hiddenEmbeddings = this._hiddenRefusal(noteId);
+      if (hiddenEmbeddings) return hiddenEmbeddings;
       const buffers = {};
       for (const [speakerId, arr] of Object.entries(embeddingsObj)) {
         buffers[speakerId] = Buffer.from(new Float32Array(arr).buffer);
@@ -7824,8 +7952,10 @@ class IPCHandlers {
       return scanNoteCallBoundaries({ databaseManager: this.databaseManager, noteId });
     });
 
-    ipcMain.handle("split-review-start", async (event, noteId) =>
-      this._startSplitReview(event?.sender, noteId)
+    ipcMain.handle(
+      "split-review-start",
+      async (event, noteId) =>
+        this._hiddenRefusal(noteId) ?? this._startSplitReview(event?.sender, noteId)
     );
 
     ipcMain.handle("split-review-check", async (_event, reviewId, lineIndex) =>
@@ -7845,6 +7975,8 @@ class IPCHandlers {
     }));
 
     ipcMain.handle("split-note-calls", async (_event, noteId, cuts, options = {}) => {
+      const hiddenSplit = this._hiddenRefusal(noteId);
+      if (hiddenSplit) return hiddenSplit;
       if (this.backgroundJobQueue.hasActivePostCallJob(noteId)) {
         return { success: false, reason: "pipeline-running" };
       }
@@ -7893,6 +8025,8 @@ class IPCHandlers {
     ipcMain.handle(
       "split-note-at-line",
       async (_event, noteId, lineIndex, titles = {}, expectedText) => {
+        const hiddenLineSplit = this._hiddenRefusal(noteId);
+        if (hiddenLineSplit) return hiddenLineSplit;
         if (this.backgroundJobQueue.hasActivePostCallJob(noteId)) {
           return { success: false, reason: "pipeline-running" };
         }
@@ -7928,7 +8062,11 @@ class IPCHandlers {
       }
     );
 
+    ipcMain.handle("combine-notes", async (_event, payload) => this._combineNotes(payload));
+
     ipcMain.handle("dismiss-note-call-split", async (_event, noteId) => {
+      const hiddenDismiss = this._hiddenRefusal(noteId);
+      if (hiddenDismiss) return hiddenDismiss;
       const result = this._updateNoteAndNotify(noteId, { call_split_dismissed: 1 });
       if (!result?.success) return { success: false, error: "Note not found" };
 
@@ -7954,6 +8092,8 @@ class IPCHandlers {
       if (fromStep != null && !isPipelineStep(fromStep)) {
         return { success: false, error: `Unknown pipeline step: ${fromStep}` };
       }
+      const hiddenRetry = this._hiddenRefusal(noteId);
+      if (hiddenRetry) return hiddenRetry;
 
       const jobKey = `post-call-retry-${noteId}`;
       const queued = this.backgroundJobQueue.enqueueKind(
@@ -8002,7 +8142,10 @@ class IPCHandlers {
         }
         awaitingSplit[noteId] = waiting;
         if (waiting) this._notesAwaitingSplit.add(noteId);
-        steps[noteId] = note ? resolveRetryStep(note, { awaitingSplit: waiting }).step : null;
+        steps[noteId] =
+          note && combinedIntoOf(note) == null
+            ? resolveRetryStep(note, { awaitingSplit: waiting }).step
+            : null;
       }
       return { success: true, steps, awaitingSplit };
     });
@@ -8022,6 +8165,8 @@ class IPCHandlers {
     });
 
     ipcMain.handle("regenerate-notes", async (_event, noteId, meetingTypeId) => {
+      const hiddenRegenerate = this._hiddenRefusal(noteId);
+      if (hiddenRegenerate) return hiddenRegenerate;
       if (meetingTypeId !== undefined) {
         this.databaseManager.updateNote(noteId, { meeting_type_id: meetingTypeId });
       }
@@ -8053,6 +8198,8 @@ class IPCHandlers {
     );
 
     ipcMain.handle("set-note-meeting-type", async (_event, noteId, meetingTypeId) => {
+      const hiddenType = this._hiddenRefusal(noteId);
+      if (hiddenType) return hiddenType;
       this.databaseManager.updateNote(noteId, { meeting_type_id: meetingTypeId });
       const note = this.databaseManager.getNote(noteId);
       this.broadcastToWindows("note-updated", note);
@@ -8290,6 +8437,7 @@ class IPCHandlers {
    * rather than all at once.
    */
   backfillTranscriptOrigin(noteId, originMs) {
+    if (this._hiddenRefusal(noteId)) return { success: false, reason: "combined" };
     return applyTranscriptOriginBackfill({
       noteId,
       originMs,
@@ -8323,6 +8471,7 @@ class IPCHandlers {
   }
 
   repairNoteAttribution(noteId) {
+    if (this._hiddenRefusal(noteId)) return { success: false, reason: "combined" };
     return repairStoredNoteAttribution({
       noteId,
       databaseManager: this.databaseManager,
@@ -9400,7 +9549,7 @@ class IPCHandlers {
       for (const id of rankedIds) {
         if (!noteMap.has(id)) {
           const note = this.databaseManager.getNote(id);
-          if (note && !note.deleted_at) noteMap.set(id, note);
+          if (note && !note.deleted_at && combinedIntoOf(note) == null) noteMap.set(id, note);
         }
       }
 
@@ -9411,14 +9560,131 @@ class IPCHandlers {
     }
   }
 
-  deleteNoteInternal(id) {
-    const result = this.databaseManager.deleteNote(id);
+  deleteNoteInternal(id, options = {}) {
+    const result = this.databaseManager.deleteNoteWithOriginals(id, options?.originals);
     if (result?.success) {
       setImmediate(() => this.broadcastToWindows("note-deleted", { id }));
       this._asyncVectorDelete(id);
       this._asyncMirrorDelete(id);
+      this.notesRegenerationScheduler?.cancel?.(id);
+      this._announceRestored(result.restoredNoteIds ?? []);
     }
     return result;
+  }
+
+  _hiddenRefusal(noteId) {
+    const combinedInto = combinedIntoOf(this.databaseManager.getNote(noteId));
+    return combinedInto == null ? null : { success: false, reason: "combined", combinedInto };
+  }
+
+  _separateCombinedNote(noteId) {
+    const result = this.databaseManager.separateCombinedNote(noteId);
+    if (!result?.success) return result;
+    setImmediate(() => this.broadcastToWindows("note-deleted", { id: noteId }));
+    this._asyncVectorDelete(noteId);
+    this._asyncMirrorDelete(noteId);
+    this.notesRegenerationScheduler?.cancel?.(noteId);
+    this._announceRestored(result.restoredNoteIds);
+    return result;
+  }
+
+  _combinedSourcesInfo(noteId) {
+    const db = this.databaseManager;
+    const note = db.getNote(noteId);
+    if (!note) return { success: false, reason: "not-found" };
+    const ownSourceIds = db.hiddenSourceIdsOf(noteId);
+    const familySourceIds = db.splitFamilyIdsOf(noteId).flatMap((id) => db.hiddenSourceIdsOf(id));
+    let segmentSourceIds = [];
+    try {
+      const segments = JSON.parse(note.transcript || "[]");
+      if (Array.isArray(segments)) {
+        segmentSourceIds = segments
+          .map((segment) => segment && segment.sourceNoteId)
+          .filter((id) => Number.isInteger(id));
+      }
+    } catch {
+      segmentSourceIds = [];
+    }
+    const ids = [...new Set([...ownSourceIds, ...familySourceIds, ...segmentSourceIds])];
+    const sources = db
+      .combinedSourcesOf(ids)
+      .sort(
+        (a, b) =>
+          (a.ordinal ?? Infinity) - (b.ordinal ?? Infinity) ||
+          String(a.created_at).localeCompare(String(b.created_at)) ||
+          a.id - b.id
+      );
+    const isCombined = note.transcript_origin_source === "combined";
+    const isSplit = note.split_parent_note_id != null;
+    return {
+      success: true,
+      noteId,
+      isCombined,
+      combinedInto: combinedIntoOf(note),
+      sources,
+      canSeparate: isCombined && ownSourceIds.length > 0 && !isSplit,
+      separateBlocked: isCombined && isSplit ? "split" : null,
+      deleteOptions: db.combineDeleteOptionsOf(noteId),
+    };
+  }
+
+  async _checkCombineEligibility(sourceIds) {
+    const { combineEligibilityOf } = await import("./combineEligibility.js");
+    const { anchorMsOf } = require("./combineNotes.js");
+    const ids = [...new Set((Array.isArray(sourceIds) ? sourceIds : []).map(Number))];
+    return combineEligibilityOf(
+      ids.map((id) => ({ id, note: this.databaseManager.getNote(id) })),
+      {
+        recordingNoteId: this._recordingNoteId(),
+        activeJobNoteIds: this._jobStore ? this._jobStore.activeJobNoteIds(ids) : new Set(),
+        withHiddenSources: this.databaseManager.noteIdsWithHiddenSources(ids),
+        anchorMsOf,
+      }
+    );
+  }
+
+  announceStartupCombineRestores() {
+    const restored = this.databaseManager._startupCombineRestores || [];
+    for (const noteId of restored) {
+      const note = this.databaseManager.getNote(noteId);
+      if (isVisibleNote(note)) this._asyncMirrorWrite(note);
+    }
+    return restored.length;
+  }
+
+  async reconcileCombinedVectors() {
+    const vectorIndex = require("./vectorIndex");
+    if (!vectorIndex.isReady()) return { deleted: 0, upserted: 0 };
+    const { LocalEmbeddings } = require("./localEmbeddings");
+    let deleted = 0;
+    for (const noteId of this.databaseManager.hiddenNoteIds()) {
+      try {
+        await vectorIndex.deleteNote(noteId);
+        deleted += 1;
+      } catch (error) {
+        debugLogger.debug("Could not drop a hidden note's vector", {
+          noteId,
+          error: error.message,
+        });
+      }
+    }
+    const restored = this.databaseManager._startupCombineRestores || [];
+    this.databaseManager._startupCombineRestores = [];
+    let upserted = 0;
+    for (const noteId of restored) {
+      const note = this.databaseManager.getNote(noteId);
+      if (!isVisibleNote(note)) continue;
+      try {
+        await vectorIndex.upsertNote(
+          note.id,
+          LocalEmbeddings.noteEmbedText(note.title, note.content, note.enhanced_content)
+        );
+        upserted += 1;
+      } catch (error) {
+        debugLogger.debug("Could not restore a note's vector", { noteId, error: error.message });
+      }
+    }
+    return { deleted, upserted };
   }
 
   broadcastToWindows(channel, payload) {
