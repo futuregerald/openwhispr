@@ -43,6 +43,8 @@ import RecorderDeck from "./RecorderDeck";
 import { overlayStillMatches } from "../../helpers/transcriptOverlay";
 import { lineSplitState, splitFailureKey } from "../../helpers/lineSplit";
 import { splitEntryState } from "../../helpers/callSplitBannerState";
+import CombinedNoteChip from "./CombinedNoteChip";
+import { useCombinedSources } from "../../hooks/useCombinedSources";
 import SplitAtLineDialog from "./SplitAtLineDialog";
 import SplitReviewSheet, { type SplitNoteCallsResult } from "./SplitReviewSheet";
 import EmbeddedChat, { type EmbeddedChatMode } from "./EmbeddedChat";
@@ -131,6 +133,7 @@ interface NoteEditorProps {
   onCreateFolderAndMove?: (noteId: number, folderName: string) => void;
   splitRequest?: { noteId: number; nonce: number } | null;
   onSplitRequestHandled?: () => void;
+  onSeparateCombined?: (noteId: number) => void;
 }
 
 export default function NoteEditor({
@@ -169,6 +172,7 @@ export default function NoteEditor({
   onCreateFolderAndMove,
   splitRequest,
   onSplitRequestHandled,
+  onSeparateCombined,
 }: NoteEditorProps) {
   const { t } = useTranslation();
   const { toast } = useToast();
@@ -328,6 +332,7 @@ export default function NoteEditor({
   }, [overlaySegments, isRecording, meetingSegments, note.transcript]);
 
   const hasChatSegments = displaySegments.length > 0;
+  const combinedInfo = useCombinedSources(note);
 
   const lineSplit = useMemo(
     () => lineSplitState(note, displaySegments, { isRecording, pipelineRunning: isPipelineBusy }),
@@ -1068,6 +1073,9 @@ export default function NoteEditor({
                   )}
                 </div>
               )}
+              {combinedInfo && !isRecording && (
+                <CombinedNoteChip info={combinedInfo} onSeparate={onSeparateCombined} />
+              )}
               {note.note_type === "meeting" && !isRecording && (
                 <button
                   className="shrink-0 h-6 flex items-center gap-1 px-1.5 rounded-md bg-foreground/4 dark:bg-white/5 text-foreground/50 dark:text-foreground/40 hover:text-foreground/70 hover:bg-foreground/8 dark:hover:text-foreground/60 dark:hover:bg-white/8 transition-colors duration-150 text-[11px] disabled:opacity-40 disabled:pointer-events-none"
@@ -1237,6 +1245,8 @@ export default function NoteEditor({
                   lineSplit.kind === "available" ? lineSplit.earliestIndex : undefined
                 }
                 splitHintVisible={holdsSeveralCalls}
+                combinedSources={combinedInfo?.sources}
+                transcriptOriginMs={note.transcript_origin_ms ?? null}
               />
             ) : viewMode === "transcript" && hasMeetingTranscript ? (
               <RichTextEditor key="transcript" value={effectiveTranscript} disabled />

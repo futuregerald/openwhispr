@@ -1779,7 +1779,8 @@
       "deleteTitle": "Ordner löschen?",
       "deleteDescription": "Dadurch werden \"{{name}}\" und {{count}} enthaltene Notiz(en) dauerhaft gelöscht. Diese Aktion kann nicht rückgängig gemacht werden.",
       "deleteDescriptionEmpty": "Dadurch wird \"{{name}}\" dauerhaft gelöscht. Diese Aktion kann nicht rückgängig gemacht werden.",
-      "deleteConfirm": "Ordner und Notizen löschen"
+      "deleteConfirm": "Ordner und Notizen löschen",
+      "deleteRestoresCombined": "{{count}} zusammengeführte Notizen in diesem Ordner geben ihre ursprünglichen Anrufe zurück."
     },
     "list": {
       "title": "Notizen",
@@ -2205,6 +2206,72 @@
       "controlTooShort": "Diese Aufnahme ist zu kurz für die Selbstprüfung der KI. Prüfe ihre Antworten daher besonders genau.",
       "resume": "Prüfung fortsetzen",
       "confirmFirstRegenerated": "Erster Teil: Der Titel wird nach dem Teilen neu geschrieben"
+    },
+    "combine": {
+      "contentHeading": "Anruf {{k}} · {{title}}",
+      "divider": "Anruf {{k}} · {{title}} · {{time}}",
+      "speakerSuffix": "{{name}} ({{k}})",
+      "selection": {
+        "count": "{{count}} ausgewählt",
+        "combine": "{{count}} Anrufe zusammenführen",
+        "clear": "Auswahl aufheben",
+        "startFromMenu": "Zusammenführen mit…",
+        "notMeeting": "Nur Besprechungsnotizen können zusammengeführt werden",
+        "recording": "Eine Notiz, die noch aufnimmt, kann nicht zusammengeführt werden"
+      },
+      "dialog": {
+        "title": "Anrufe zusammenführen",
+        "intro": "Diese Anrufe werden zu einer Notiz, jede Zeile in zeitlicher Reihenfolge.",
+        "addCall": "Anruf hinzufügen…",
+        "addCallSearch": "Besprechungen durchsuchen",
+        "addCallEmpty": "Keine weiteren Besprechungen gefunden",
+        "callLine": "{{time}} · {{length}} · {{speakers}} Sprecher",
+        "remove": "Entfernen",
+        "titleLabel": "Titel",
+        "titleFromCall": "Titel eines Anrufs behalten",
+        "titleCustom": "Titel eingeben",
+        "titlePlaceholder": "Titel der zusammengeführten Notiz",
+        "titleGenerate": "Titel für mich schreiben",
+        "meetingType": "Besprechungstyp",
+        "noMeetingType": "Kein Typ",
+        "folder": "Ordner",
+        "confirm": "Die ursprünglichen Notizen werden ausgeblendet aufbewahrt. Mit „Wieder trennen“ stellst du sie wieder her.",
+        "submit": "{{count}} Anrufe zusammenführen",
+        "combining": "Wird zusammengeführt…",
+        "done": "Anrufe zusammengeführt",
+        "failed": "Diese Anrufe konnten nicht zusammengeführt werden",
+        "undo": "Rückgängig",
+        "cancel": "Abbrechen"
+      },
+      "ineligible": {
+        "count": "Wähle 2 bis 10 Anrufe",
+        "notFound": "Diese Notiz existiert nicht mehr",
+        "notMeeting": "Keine Besprechungsnotiz",
+        "hidden": "Bereits Teil einer zusammengeführten Notiz",
+        "combinedWithSources": "Bereits aus anderen Anrufen zusammengeführt; trenne sie zuerst",
+        "recording": "Nimmt noch auf",
+        "pipeline": "Notizen oder Titel werden noch geschrieben",
+        "timestamps": "Das Transkript hat keine verwertbaren Zeiten"
+      },
+      "header": {
+        "combinedFrom": "Aus {{count}} Anrufen zusammengeführt",
+        "sources": "Ursprüngliche Anrufe",
+        "separate": "Wieder trennen",
+        "separateTitle": "In die ursprünglichen Anrufe trennen?",
+        "separateConfirm": "Die zusammengeführte Notiz und alles, was du darin geändert hast, einschließlich des Chats, wird entfernt. Die ursprünglichen Notizen kommen genau so zurück, wie sie waren.",
+        "separateSplit": "Diese Notiz wurde geteilt. Führe ihre Teile zusammen oder lösche sie, um die Originale wiederherzustellen.",
+        "separated": "Ursprüngliche Anrufe wiederhergestellt",
+        "separateFailed": "Diese Notiz konnte nicht getrennt werden"
+      },
+      "delete": {
+        "title": "Zusammengeführte Notiz löschen?",
+        "description": "Diese Notiz wurde aus {{count}} Anrufen zusammengeführt.",
+        "restore": "Die ursprünglichen Anrufe wiederherstellen",
+        "alsoDelete": "Auch die {{count}} ursprünglichen Anrufe löschen",
+        "keepHidden": "Die Originale ausgeblendet lassen",
+        "confirm": "Löschen",
+        "cancel": "Abbrechen"
+      }
     }
   },
   "dictionary": {

@@ -1,6 +1,7 @@
 "use strict";
 
 const { JOB_KINDS } = require("./jobDispatch");
+const { visibleNoteSql } = require("./noteVisibility");
 
 /**
  * Enqueue a full post-call pipeline re-run for every meeting note that still
@@ -17,7 +18,7 @@ const { JOB_KINDS } = require("./jobDispatch");
 function enqueueMeetingReprocess({ db, backgroundJobQueue, postCallPipelineManager }) {
   const rows = db
     .prepare(
-      "SELECT id FROM notes WHERE note_type = 'meeting' AND (system_audio_path IS NOT NULL OR mic_audio_path IS NOT NULL)"
+      `SELECT id FROM notes WHERE note_type = 'meeting' AND ${visibleNoteSql()} AND (system_audio_path IS NOT NULL OR mic_audio_path IS NOT NULL)`
     )
     .all();
 

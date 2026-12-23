@@ -84,7 +84,7 @@ class MarkdownMirror {
     }
   }
 
-  writeTranscript(note, folderName, speakerMappings) {
+  writeTranscript(note, folderName, speakerMappings, combinedSources) {
     if (!this._basePath) return;
     try {
       const segments = JSON.parse(note.transcript || "[]");
@@ -108,7 +108,11 @@ class MarkdownMirror {
       }
 
       const { formatMd } = require("./transcriptFormatter");
-      fs.writeFileSync(newFilePath, formatMd(note, segments, speakerMappings || {}), "utf-8");
+      fs.writeFileSync(
+        newFilePath,
+        formatMd(note, segments, speakerMappings || {}, combinedSources),
+        "utf-8"
+      );
     } catch (err) {
       debugLogger.error(
         "Failed to write transcript file",
@@ -176,14 +180,19 @@ class MarkdownMirror {
     }
   }
 
-  rebuildAll(notes, folderMap, speakerMappingsMap) {
+  rebuildAll(notes, folderMap, speakerMappingsMap, combinedSourcesMap) {
     if (!this._basePath) return;
     try {
       for (const note of notes) {
         const folderName = folderMap[note.folder_id] || "Personal";
         this.writeNote(note, folderName);
         if (note.transcript) {
-          this.writeTranscript(note, folderName, speakerMappingsMap?.[note.id] || {});
+          this.writeTranscript(
+            note,
+            folderName,
+            speakerMappingsMap?.[note.id] || {},
+            combinedSourcesMap?.[note.id]
+          );
         }
       }
       debugLogger.info("Markdown mirror rebuild complete", { count: notes.length }, "note-files");

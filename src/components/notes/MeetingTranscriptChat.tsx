@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, Scissors, Users, X } from "lucide-react";
 import { Popover, PopoverTrigger, PopoverContent } from "../ui/popover";
@@ -9,6 +9,7 @@ import SpeakerMorphPill from "./SpeakerMorphPill";
 import SpeakerPanel from "./SpeakerPanel";
 import SpeakerPicker, { type SpeakerProfileLite } from "./SpeakerPicker";
 import { isLikelyEmail } from "../../helpers/emailNames";
+import { dividersFor } from "../../helpers/combinedDividers";
 import { recordingSideOf, RECORDING_SIDE_LABEL_KEYS } from "../../utils/recordingSpeakerSide";
 
 const BUBBLE_STYLES = {
@@ -417,6 +418,8 @@ interface MeetingTranscriptChatProps {
   onSplitAtLine?: (lineIndex: number) => void;
   splitEarliestIndex?: number;
   splitHintVisible?: boolean;
+  combinedSources?: Array<{ id: number; title?: string | null; ordinal?: number | null }>;
+  transcriptOriginMs?: number | null;
 }
 
 export function MeetingTranscriptChat({
@@ -445,8 +448,28 @@ export function MeetingTranscriptChat({
   onSplitAtLine,
   splitEarliestIndex,
   splitHintVisible = false,
+  combinedSources,
+  transcriptOriginMs = null,
 }: MeetingTranscriptChatProps) {
   const { t } = useTranslation();
+  const callDividers = useMemo(() => {
+    const byIndex = new Map<number, string>();
+    if (isRecording || !combinedSources?.length) return byIndex;
+    for (const divider of dividersFor(segments, combinedSources, transcriptOriginMs)) {
+      const time =
+        divider.startedAtMs == null
+          ? ""
+          : new Date(divider.startedAtMs).toLocaleTimeString(undefined, {
+              hour: "2-digit",
+              minute: "2-digit",
+            });
+      byIndex.set(
+        divider.index,
+        t("notes.combine.divider", { k: divider.k, title: divider.title, time })
+      );
+    }
+    return byIndex;
+  }, [combinedSources, isRecording, segments, t, transcriptOriginMs]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const shouldStickToBottomRef = useRef(true);
   const [showSpeakerPanel, setShowSpeakerPanel] = useState(false);
@@ -594,77 +617,89 @@ export function MeetingTranscriptChat({
           const isFilteredOut =
             !isRecording && activeSpeakerFilter != null && segment.speaker !== activeSpeakerFilter;
 
+          const divider = callDividers.get(i);
           return (
-            <div
-              key={segment.id}
-              className={cn(
-                "group flex flex-col transition-opacity",
-                selfSide ? "items-start" : "items-end",
-                !sameSpeaker && i > 0 && "mt-2",
-                selectable && (selfSide ? "pl-6" : "pr-6"),
-                isFilteredOut && "opacity-20"
-              )}
-              style={{ animation: "agent-message-in 200ms ease-out both" }}
-            >
-              {labelElement && !sameSpeaker && labelElement}
-              {labelElement && sameSpeaker && (
+            <Fragment key={segment.id}>
+              {divider && (
                 <div
-                  className={cn(
-                    "grid grid-rows-[0fr] opacity-0 pointer-events-none transition-[grid-template-rows,opacity] duration-150 ease-out",
-                    "group-hover:grid-rows-[1fr] group-hover:opacity-100 group-hover:pointer-events-auto"
-                  )}
+                  data-combined-divider={i}
+                  className="flex items-center gap-2 my-2 text-[11px] text-muted-foreground/70"
                 >
-                  <div className="overflow-hidden">{labelElement}</div>
+                  <span className="h-px flex-1 bg-border/40" />
+                  <span className="shrink-0">{divider}</span>
+                  <span className="h-px flex-1 bg-border/40" />
                 </div>
               )}
-              <div className="relative max-w-[80%]">
-                <div
-                  className={cn(
-                    "px-3 py-1.5 cursor-default transition-colors",
-                    "text-[13px] leading-relaxed",
-                    selfSide
-                      ? cn(
-                          "bg-primary/90 text-primary-foreground",
-                          sameSpeaker ? "rounded-lg rounded-tl-sm" : "rounded-lg rounded-bl-sm"
-                        )
-                      : cn(
-                          "bg-surface-2 border border-border/30 text-foreground",
-                          sameSpeaker ? "rounded-lg rounded-tr-sm" : "rounded-lg rounded-br-sm",
-                          isSystemSpeaker && cn("border-l-2", SPEAKER_BORDER_COLORS[colorIdx])
-                        ),
-                    isSelected && "ring-2 ring-primary/60"
-                  )}
-                >
-                  {segment.text}
-                </div>
-                {onSplitAtLine && !isRecording && i !== splitEarliestIndex && (
-                  <button
-                    type="button"
-                    onClick={() => onSplitAtLine(i)}
-                    aria-label={t("notes.splitAtLine.splitHere")}
-                    title={t("notes.splitAtLine.splitHere")}
+              <div
+                className={cn(
+                  "group flex flex-col transition-opacity",
+                  selfSide ? "items-start" : "items-end",
+                  !sameSpeaker && i > 0 && "mt-2",
+                  selectable && (selfSide ? "pl-6" : "pr-6"),
+                  isFilteredOut && "opacity-20"
+                )}
+                style={{ animation: "agent-message-in 200ms ease-out both" }}
+              >
+                {labelElement && !sameSpeaker && labelElement}
+                {labelElement && sameSpeaker && (
+                  <div
                     className={cn(
-                      "absolute top-1.5 flex size-5 items-center justify-center rounded-md",
-                      "text-muted-foreground transition-opacity duration-150",
-                      splitHintVisible ? "opacity-40" : "opacity-0",
-                      "hover:bg-foreground/8 hover:text-foreground",
-                      "group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100",
-                      "outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
-                      selfSide ? "-right-7" : "-left-7"
+                      "grid grid-rows-[0fr] opacity-0 pointer-events-none transition-[grid-template-rows,opacity] duration-150 ease-out",
+                      "group-hover:grid-rows-[1fr] group-hover:opacity-100 group-hover:pointer-events-auto"
                     )}
                   >
-                    <Scissors size={12} aria-hidden="true" />
-                  </button>
+                    <div className="overflow-hidden">{labelElement}</div>
+                  </div>
                 )}
-                {selectable && (
-                  <SelectCheckbox
-                    isSelected={isSelected}
-                    onToggle={() => onToggleSelect?.(segment.id)}
-                    className={cn("absolute top-1.5", selfSide ? "-left-6" : "-right-6")}
-                  />
-                )}
+                <div className="relative max-w-[80%]">
+                  <div
+                    className={cn(
+                      "px-3 py-1.5 cursor-default transition-colors",
+                      "text-[13px] leading-relaxed",
+                      selfSide
+                        ? cn(
+                            "bg-primary/90 text-primary-foreground",
+                            sameSpeaker ? "rounded-lg rounded-tl-sm" : "rounded-lg rounded-bl-sm"
+                          )
+                        : cn(
+                            "bg-surface-2 border border-border/30 text-foreground",
+                            sameSpeaker ? "rounded-lg rounded-tr-sm" : "rounded-lg rounded-br-sm",
+                            isSystemSpeaker && cn("border-l-2", SPEAKER_BORDER_COLORS[colorIdx])
+                          ),
+                      isSelected && "ring-2 ring-primary/60"
+                    )}
+                  >
+                    {segment.text}
+                  </div>
+                  {onSplitAtLine && !isRecording && i !== splitEarliestIndex && (
+                    <button
+                      type="button"
+                      onClick={() => onSplitAtLine(i)}
+                      aria-label={t("notes.splitAtLine.splitHere")}
+                      title={t("notes.splitAtLine.splitHere")}
+                      className={cn(
+                        "absolute top-1.5 flex size-5 items-center justify-center rounded-md",
+                        "text-muted-foreground transition-opacity duration-150",
+                        splitHintVisible ? "opacity-40" : "opacity-0",
+                        "hover:bg-foreground/8 hover:text-foreground",
+                        "group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100",
+                        "outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+                        selfSide ? "-right-7" : "-left-7"
+                      )}
+                    >
+                      <Scissors size={12} aria-hidden="true" />
+                    </button>
+                  )}
+                  {selectable && (
+                    <SelectCheckbox
+                      isSelected={isSelected}
+                      onToggle={() => onToggleSelect?.(segment.id)}
+                      className={cn("absolute top-1.5", selfSide ? "-left-6" : "-right-6")}
+                    />
+                  )}
+                </div>
               </div>
-            </div>
+            </Fragment>
           );
         })}
 

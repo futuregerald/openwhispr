@@ -1779,7 +1779,8 @@
       "deleteTitle": "Excluir pasta?",
       "deleteDescription": "Isso excluirá permanentemente \"{{name}}\" e suas {{count}} nota(s). Esta ação não pode ser desfeita.",
       "deleteDescriptionEmpty": "Isso excluirá permanentemente \"{{name}}\". Esta ação não pode ser desfeita.",
-      "deleteConfirm": "Excluir pasta e notas"
+      "deleteConfirm": "Excluir pasta e notas",
+      "deleteRestoresCombined": "{{count}} notas juntadas nesta pasta vão devolver as suas chamadas originais."
     },
     "list": {
       "title": "Notas",
@@ -2205,6 +2206,72 @@
       "controlTooShort": "Esta gravação é curta demais para a autoverificação da IA, por isso considere as respostas dela com cautela.",
       "resume": "Retomar a verificação",
       "confirmFirstRegenerated": "Primeira parte: o título será escrito novamente após a divisão"
+    },
+    "combine": {
+      "contentHeading": "Chamada {{k}} · {{title}}",
+      "divider": "Chamada {{k}} · {{title}} · {{time}}",
+      "speakerSuffix": "{{name}} ({{k}})",
+      "selection": {
+        "count": "{{count}} selecionadas",
+        "combine": "Juntar {{count}} chamadas",
+        "clear": "Limpar",
+        "startFromMenu": "Juntar com…",
+        "notMeeting": "Só é possível juntar notas de reunião",
+        "recording": "Uma nota que ainda está a gravar não pode ser juntada"
+      },
+      "dialog": {
+        "title": "Juntar chamadas",
+        "intro": "Estas chamadas passam a ser uma única nota, com cada linha por ordem cronológica.",
+        "addCall": "Adicionar uma chamada…",
+        "addCallSearch": "Pesquisar reuniões",
+        "addCallEmpty": "Nenhuma outra reunião encontrada",
+        "callLine": "{{time}} · {{length}} · {{speakers}} participantes",
+        "remove": "Remover",
+        "titleLabel": "Título",
+        "titleFromCall": "Manter o título de uma chamada",
+        "titleCustom": "Escrever um título",
+        "titlePlaceholder": "Título da nota juntada",
+        "titleGenerate": "Escreve um título por mim",
+        "meetingType": "Tipo de reunião",
+        "noMeetingType": "Sem tipo",
+        "folder": "Pasta",
+        "confirm": "As notas originais ficam guardadas ocultas. Use Separar novamente para as recuperar.",
+        "submit": "Juntar {{count}} chamadas",
+        "combining": "A juntar…",
+        "done": "Chamadas juntadas",
+        "failed": "Não foi possível juntar estas chamadas",
+        "undo": "Desfazer",
+        "cancel": "Cancelar"
+      },
+      "ineligible": {
+        "count": "Escolha entre 2 e 10 chamadas",
+        "notFound": "Esta nota já não existe",
+        "notMeeting": "Não é uma nota de reunião",
+        "hidden": "Já faz parte de uma nota juntada",
+        "combinedWithSources": "Já foi juntada a partir de outras chamadas; separe-a primeiro",
+        "recording": "Ainda a gravar",
+        "pipeline": "As notas ou o título ainda estão a ser escritos",
+        "timestamps": "A transcrição não tem tempos utilizáveis"
+      },
+      "header": {
+        "combinedFrom": "Juntada a partir de {{count}} chamadas",
+        "sources": "Chamadas originais",
+        "separate": "Separar novamente",
+        "separateTitle": "Separar nas chamadas originais?",
+        "separateConfirm": "A nota juntada e tudo o que alterou nela, incluindo o chat, é removido. As notas originais voltam exatamente como estavam.",
+        "separateSplit": "Esta nota foi dividida. Junte as suas partes ou elimine-as para recuperar as originais.",
+        "separated": "Chamadas originais restauradas",
+        "separateFailed": "Não foi possível separar esta nota"
+      },
+      "delete": {
+        "title": "Eliminar a nota juntada?",
+        "description": "Esta nota foi juntada a partir de {{count}} chamadas.",
+        "restore": "Restaurar as chamadas originais",
+        "alsoDelete": "Eliminar também as {{count}} chamadas originais",
+        "keepHidden": "Manter as originais ocultas",
+        "confirm": "Eliminar",
+        "cancel": "Cancelar"
+      }
     }
   },
   "dictionary": {

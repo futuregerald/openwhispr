@@ -16,7 +16,12 @@ const {
   parseRecord: parseSpeakerNamesRecord,
   reanchorBySpeakerId,
 } = require("./noteSpeakerNames.js");
+const { visibleNoteSql, isVisibleNote } = require("./noteVisibility");
 const { app } = require("electron");
+
+const HIDDEN_FREEZE_ALWAYS_EXEMPT = new Set(["combined_into_note_id", "folder_id", "updated_at"]);
+const HIDDEN_FREEZE_NULL_ONLY = new Set(["mic_audio_path", "system_audio_path", "meeting_type_id"]);
+const HIDDEN_FREEZE_EXEMPT = new Set([...HIDDEN_FREEZE_ALWAYS_EXEMPT, ...HIDDEN_FREEZE_NULL_ONLY]);
 
 // Server-enforced trigger cap (openwhispr-api); enforced here so one oversized
 // trigger can't 400 the whole sync batch.
@@ -30,7 +35,12 @@ const USER_CONTEXT_DDL = `
   )
 `;
 
-const TRANSCRIPT_ORIGIN_SOURCES = new Set(["audio:system", "first-segment", "unanchored"]);
+const TRANSCRIPT_ORIGIN_SOURCES = new Set([
+  "audio:system",
+  "first-segment",
+  "unanchored",
+  "combined",
+]);
 
 const SPEAKER_MAPPING_ORIGINS = new Set(["manual", "auto", "unknown", "agent"]);
 const MAX_PROFILE_SAMPLES = 20;
@@ -175,6 +185,7 @@ class DatabaseManager {
 
       this.db = new Database(dbPath);
       this.db.pragma("journal_mode = WAL");
+      this.db.exec("DROP TRIGGER IF EXISTS notes_hidden_frozen");
 
       this.db.exec(`
         CREATE TABLE IF NOT EXISTS transcriptions (
@@ -760,6 +771,24 @@ class DatabaseManager {
       } catch (err) {
         if (!err.message.includes("duplicate column")) throw err;
       }
+      try {
+        this.db.exec(
+          "ALTER TABLE notes ADD COLUMN combined_into_note_id INTEGER REFERENCES notes(id) ON DELETE SET NULL"
+        );
+      } catch (err) {
+        if (!err.message.includes("duplicate column")) throw err;
+      }
+      this.db.exec(
+        "CREATE INDEX IF NOT EXISTS idx_notes_combined_into ON notes(combined_into_note_id) WHERE combined_into_note_id IS NOT NULL"
+      );
+      this.db.exec(`
+        CREATE TABLE IF NOT EXISTS note_combine_members (
+          source_note_id INTEGER PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
+          combined_note_id INTEGER NOT NULL,
+          ordinal INTEGER NOT NULL,
+          hidden_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
 
       // Sync columns for folders
       try {
@@ -870,6 +899,7 @@ class DatabaseManager {
       );
       this._dropCloudSyncColumns();
       this._purgeTombstones();
+      this._startupCombineRestores = this.reconcileCombineMembers().restoredNoteIds;
 
       // Meeting types table
       this.db.exec(`
@@ -1033,6 +1063,8 @@ class DatabaseManager {
           "database"
         );
       }
+
+      this._installHiddenFreeze();
 
       return true;
     } catch (error) {
@@ -1594,7 +1626,7 @@ class DatabaseManager {
       if (!this.db) {
         throw new Error("Database not initialized");
       }
-      const conditions = ["deleted_at IS NULL"];
+      const conditions = [];
       const params = [];
       if (noteType) {
         conditions.push("note_type = ?");
@@ -1604,9 +1636,8 @@ class DatabaseManager {
         conditions.push("folder_id = ?");
         params.push(folderId);
       }
-      const where = `WHERE ${conditions.join(" AND ")}`;
       const stmt = this.db.prepare(
-        `SELECT * FROM notes ${where} ORDER BY created_at DESC, id DESC LIMIT ?`
+        `SELECT * FROM notes WHERE ${[visibleNoteSql(), ...conditions].join(" AND ")} ORDER BY created_at DESC, id DESC LIMIT ?`
       );
       params.push(limit);
       return stmt.all(...params);
@@ -1622,7 +1653,7 @@ class DatabaseManager {
       return this.db
         .prepare(
           `SELECT id, transcript FROM notes
-             WHERE deleted_at IS NULL
+             WHERE ${visibleNoteSql()}
                AND transcript IS NOT NULL
                AND transcript_origin_ms IS NULL
                AND transcript_origin_source IS NULL
@@ -1735,7 +1766,7 @@ class DatabaseManager {
   getPendingTranscriptIndexNoteIds(limit = null) {
     if (!this.db) throw new Error("Database not initialized");
     const sql = `SELECT id FROM notes
-       WHERE transcript IS NOT NULL AND deleted_at IS NULL
+       WHERE transcript IS NOT NULL AND ${visibleNoteSql()}
          AND id NOT IN (SELECT note_id FROM transcript_segment_index)
        ORDER BY updated_at DESC${limit != null ? " LIMIT ?" : ""}`;
     const rows = limit != null ? this.db.prepare(sql).all(limit) : this.db.prepare(sql).all();
@@ -1749,7 +1780,7 @@ class DatabaseManager {
     const pending = this.db
       .prepare(
         `SELECT COUNT(*) AS c FROM notes
-           WHERE transcript IS NOT NULL AND deleted_at IS NULL
+           WHERE transcript IS NOT NULL AND ${visibleNoteSql()}
              AND id NOT IN (SELECT note_id FROM transcript_segment_index)`
       )
       .get().c;
@@ -1829,7 +1860,7 @@ class DatabaseManager {
       if (!this.db) throw new Error("Database not initialized");
       return this.db
         .prepare(
-          "SELECT id, title, transcript FROM notes WHERE deleted_at IS NULL AND transcript IS NOT NULL ORDER BY id ASC"
+          `SELECT id, title, transcript FROM notes WHERE ${visibleNoteSql()} AND transcript IS NOT NULL ORDER BY id ASC`
         )
         .all();
     } catch (error) {
@@ -2071,21 +2102,43 @@ class DatabaseManager {
       const folder = this.db.prepare("SELECT * FROM folders WHERE id = ?").get(id);
       if (!folder) return { success: false, error: "Folder not found" };
       if (folder.is_default) return { success: false, error: "Cannot delete default folders" };
-      const noteIds = this.db
-        .prepare("SELECT id FROM notes WHERE folder_id = ?")
-        .all(id)
+      const inFolder = this.db
+        .prepare("SELECT id, combined_into_note_id FROM notes WHERE folder_id = ?")
+        .all(id);
+      const inFolderIds = new Set(inFolder.map((row) => row.id));
+      const refiled = inFolder.filter(
+        (row) => row.combined_into_note_id != null && !inFolderIds.has(row.combined_into_note_id)
+      );
+      const refiledIds = new Set(refiled.map((row) => row.id));
+      const noteIds = inFolder.map((row) => row.id).filter((noteId) => !refiledIds.has(noteId));
+      const restoredNoteIds = this.db
+        .prepare(
+          `SELECT id FROM notes
+            WHERE combined_into_note_id IN (SELECT id FROM notes WHERE folder_id = ?)
+              AND folder_id IS NOT ?`
+        )
+        .all(id, id)
         .map((row) => row.id);
+      const refile = this.db.prepare(
+        "UPDATE notes SET folder_id = (SELECT c.folder_id FROM notes c WHERE c.id = ?) WHERE id = ?"
+      );
+      const dropMember = this.db.prepare(
+        "DELETE FROM note_combine_members WHERE source_note_id = ?"
+      );
       const hardDeleteConversations = this.db.prepare(
         "DELETE FROM agent_conversations WHERE note_id IN (SELECT id FROM notes WHERE folder_id = ?)"
       );
       const hardDeleteNotes = this.db.prepare("DELETE FROM notes WHERE folder_id = ?");
       const hardDeleteFolder = this.db.prepare("DELETE FROM folders WHERE id = ?");
       this.db.transaction(() => {
+        for (const row of refiled) refile.run(row.combined_into_note_id, row.id);
+        for (const noteId of restoredNoteIds) dropMember.run(noteId);
         hardDeleteConversations.run(id);
         hardDeleteNotes.run(id);
         hardDeleteFolder.run(id);
       })();
-      return { success: true, id, noteIds };
+      for (const noteId of restoredNoteIds) this._markTranscriptDirty(noteId);
+      return { success: true, id, noteIds, restoredNoteIds };
     } catch (error) {
       debugLogger.error("Error deleting folder", { error: error.message }, "notes");
       throw error;
@@ -2120,7 +2173,7 @@ class DatabaseManager {
       if (!this.db) throw new Error("Database not initialized");
       return this.db
         .prepare(
-          "SELECT folder_id, COUNT(*) as count FROM notes WHERE deleted_at IS NULL GROUP BY folder_id"
+          `SELECT folder_id, COUNT(*) as count FROM notes WHERE ${visibleNoteSql()} GROUP BY folder_id`
         )
         .all();
     } catch (error) {
@@ -2232,6 +2285,270 @@ class DatabaseManager {
       debugLogger.error("Error deleting note", { error: error.message }, "notes");
       throw error;
     }
+  }
+
+  _installHiddenFreeze() {
+    const changed = this.db
+      .prepare("PRAGMA table_info(notes)")
+      .all()
+      .map((column) => column.name)
+      .filter((name) => !HIDDEN_FREEZE_ALWAYS_EXEMPT.has(name))
+      .map((name) =>
+        HIDDEN_FREEZE_NULL_ONLY.has(name)
+          ? `(new."${name}" IS NOT old."${name}" AND new."${name}" IS NOT NULL)`
+          : `new."${name}" IS NOT old."${name}"`
+      );
+    this.db.exec("DROP TRIGGER IF EXISTS notes_hidden_frozen");
+    this.db.exec(`
+      CREATE TRIGGER notes_hidden_frozen BEFORE UPDATE ON notes
+      WHEN old.combined_into_note_id IS NOT NULL AND new.combined_into_note_id IS NOT NULL
+        AND (${changed.join(" OR ")})
+      BEGIN
+        SELECT RAISE(ABORT, 'note-hidden');
+      END
+    `);
+  }
+
+  hideNotesInto(combinedNoteId, orderedSourceIds) {
+    const hide = this.db.prepare("UPDATE notes SET combined_into_note_id = ? WHERE id = ?");
+    const member = this.db.prepare(
+      "INSERT OR REPLACE INTO note_combine_members (source_note_id, combined_note_id, ordinal) VALUES (?, ?, ?)"
+    );
+    this.db.transaction(() => {
+      orderedSourceIds.forEach((sourceId, index) => {
+        hide.run(combinedNoteId, sourceId);
+        member.run(sourceId, combinedNoteId, index + 1);
+      });
+    })();
+  }
+
+  hiddenSourceIdsOf(noteId) {
+    return this.db
+      .prepare(
+        `SELECT n.id FROM notes n
+           LEFT JOIN note_combine_members m ON m.source_note_id = n.id
+          WHERE n.combined_into_note_id = ?
+          ORDER BY COALESCE(m.ordinal, 0), n.id`
+      )
+      .all(noteId)
+      .map((row) => row.id);
+  }
+
+  noteIdsWithHiddenSources(noteIds) {
+    if (!noteIds.length) return new Set();
+    const placeholders = noteIds.map(() => "?").join(", ");
+    return new Set(
+      this.db
+        .prepare(
+          `SELECT DISTINCT combined_into_note_id AS id FROM notes
+            WHERE combined_into_note_id IN (${placeholders})`
+        )
+        .all(...noteIds)
+        .map((row) => row.id)
+    );
+  }
+
+  splitFamilyIdsOf(noteId) {
+    const parentOf = this.db.prepare(
+      "SELECT split_parent_note_id AS parent FROM notes WHERE id = ?"
+    );
+    const childrenOf = this.db.prepare(
+      "SELECT id FROM notes WHERE split_parent_note_id = ? AND id != ?"
+    );
+    const seen = new Set();
+    const queue = [noteId];
+    while (queue.length) {
+      const id = queue.shift();
+      if (id == null || seen.has(id)) continue;
+      const row = parentOf.get(id);
+      if (!row) continue;
+      seen.add(id);
+      if (Number.isInteger(row.parent) && row.parent !== id) queue.push(row.parent);
+      for (const child of childrenOf.all(id, id)) queue.push(child.id);
+    }
+    return [...seen];
+  }
+
+  combineLineageHasSource(noteId, sourceNoteId) {
+    const member = this.db
+      .prepare("SELECT combined_note_id FROM note_combine_members WHERE source_note_id = ?")
+      .get(sourceNoteId);
+    if (!member) return false;
+    if (member.combined_note_id === noteId) return true;
+    return this.splitFamilyIdsOf(member.combined_note_id).includes(noteId);
+  }
+
+  combinedSourcesOf(sourceNoteIds) {
+    if (!sourceNoteIds.length) return [];
+    const placeholders = sourceNoteIds.map(() => "?").join(", ");
+    return this.db
+      .prepare(
+        `SELECT n.id, n.title, n.created_at, n.audio_duration_seconds, m.ordinal
+           FROM notes n
+           LEFT JOIN note_combine_members m ON m.source_note_id = n.id
+          WHERE n.id IN (${placeholders})`
+      )
+      .all(...sourceNoteIds);
+  }
+
+  combineDeleteOptionsOf(noteId) {
+    const sourceIds = this.hiddenSourceIdsOf(noteId);
+    if (sourceIds.length === 0) return { hiddenSourceCount: 0, options: [], defaultOption: null };
+    const survivors = this.splitFamilyIdsOf(noteId)
+      .filter((id) => id !== noteId)
+      .map((id) => this.getNote(id))
+      .filter((note) => isVisibleNote(note))
+      .sort((a, b) =>
+        a.created_at === b.created_at ? a.id - b.id : a.created_at < b.created_at ? -1 : 1
+      );
+    if (survivors.length > 0) {
+      return {
+        hiddenSourceCount: sourceIds.length,
+        options: ["keep", "delete"],
+        defaultOption: "keep",
+        survivorId: survivors[0].id,
+      };
+    }
+    return {
+      hiddenSourceCount: sourceIds.length,
+      options: ["restore", "delete"],
+      defaultOption: "restore",
+      survivorId: null,
+    };
+  }
+
+  repointHiddenSources(fromNoteId, toNoteId) {
+    this.db.transaction(() => {
+      this.db
+        .prepare("UPDATE notes SET combined_into_note_id = ? WHERE combined_into_note_id = ?")
+        .run(toNoteId, fromNoteId);
+      this.db
+        .prepare("UPDATE note_combine_members SET combined_note_id = ? WHERE combined_note_id = ?")
+        .run(toNoteId, fromNoteId);
+    })();
+  }
+
+  _deleteRestoringSources(noteId, sourceIds) {
+    const dropMember = this.db.prepare("DELETE FROM note_combine_members WHERE source_note_id = ?");
+    const changes = this.db.transaction(() => {
+      this.db.prepare("DELETE FROM agent_conversations WHERE note_id = ?").run(noteId);
+      for (const sourceId of sourceIds) dropMember.run(sourceId);
+      return this.db.prepare("DELETE FROM notes WHERE id = ?").run(noteId).changes;
+    })();
+    for (const sourceId of sourceIds) this._reindexTranscriptNow(sourceId);
+    return { success: changes > 0, id: noteId, restoredNoteIds: sourceIds, deletedSourceIds: [] };
+  }
+
+  separateCombinedNote(combinedNoteId) {
+    const note = this.getNote(combinedNoteId);
+    if (!note) return { success: false, reason: "not-found" };
+    if (!isVisibleNote(note)) {
+      return { success: false, reason: "combined", combinedInto: note.combined_into_note_id };
+    }
+    const sourceIds = this.hiddenSourceIdsOf(combinedNoteId);
+    if (note.transcript_origin_source !== "combined" || sourceIds.length === 0) {
+      return { success: false, reason: "not-combined" };
+    }
+    if (note.split_parent_note_id != null) return { success: false, reason: "split" };
+    return this._deleteRestoringSources(combinedNoteId, sourceIds);
+  }
+
+  deleteNoteWithOriginals(noteId, originals) {
+    const note = this.getNote(noteId);
+    if (!note) return { success: false, id: noteId };
+    if (note.combined_into_note_id != null) {
+      return {
+        success: false,
+        id: noteId,
+        reason: "combined",
+        combinedInto: note.combined_into_note_id,
+      };
+    }
+    const plan = this.combineDeleteOptionsOf(noteId);
+    if (plan.hiddenSourceCount === 0) {
+      return { ...this.deleteNote(noteId), restoredNoteIds: [], deletedSourceIds: [] };
+    }
+    const choice = plan.options.includes(originals) ? originals : plan.defaultOption;
+    const sourceIds = this.hiddenSourceIdsOf(noteId);
+    if (choice === "restore") return this._deleteRestoringSources(noteId, sourceIds);
+
+    const deleteConversations = this.db.prepare(
+      "DELETE FROM agent_conversations WHERE note_id = ?"
+    );
+    const deleteNote = this.db.prepare("DELETE FROM notes WHERE id = ?");
+    if (choice === "keep") {
+      const changes = this.db.transaction(() => {
+        this.repointHiddenSources(noteId, plan.survivorId);
+        deleteConversations.run(noteId);
+        return deleteNote.run(noteId).changes;
+      })();
+      return {
+        success: changes > 0,
+        id: noteId,
+        restoredNoteIds: [],
+        deletedSourceIds: [],
+        keptHiddenIn: plan.survivorId,
+      };
+    }
+    const changes = this.db.transaction(() => {
+      for (const sourceId of sourceIds) {
+        deleteConversations.run(sourceId);
+        deleteNote.run(sourceId);
+      }
+      deleteConversations.run(noteId);
+      return deleteNote.run(noteId).changes;
+    })();
+    return { success: changes > 0, id: noteId, restoredNoteIds: [], deletedSourceIds: sourceIds };
+  }
+
+  reconcileCombineMembers() {
+    try {
+      const rows = this.db
+        .prepare(
+          `SELECT m.source_note_id AS sourceId, m.combined_note_id AS combinedId,
+                  n.combined_into_note_id AS pointer
+             FROM note_combine_members m
+             JOIN notes n ON n.id = m.source_note_id`
+        )
+        .all();
+      const restoredNoteIds = [];
+      const drop = this.db.prepare("DELETE FROM note_combine_members WHERE source_note_id = ?");
+      const repoint = this.db.prepare(
+        "UPDATE note_combine_members SET combined_note_id = ? WHERE source_note_id = ?"
+      );
+      this.db.transaction(() => {
+        for (const row of rows) {
+          if (row.pointer == null) {
+            drop.run(row.sourceId);
+            restoredNoteIds.push(row.sourceId);
+          } else if (row.pointer !== row.combinedId) {
+            repoint.run(row.pointer, row.sourceId);
+          }
+        }
+      })();
+      for (const sourceId of restoredNoteIds) this._markTranscriptDirty(sourceId);
+      return { restoredNoteIds };
+    } catch (error) {
+      debugLogger.error("Could not reconcile combined notes", { error: error.message }, "notes");
+      return { restoredNoteIds: [] };
+    }
+  }
+
+  countCombinedRestoresInFolder(folderId) {
+    return this.db
+      .prepare(
+        `SELECT COUNT(DISTINCT c.id) AS n FROM notes c
+           JOIN notes s ON s.combined_into_note_id = c.id
+          WHERE c.folder_id = ? AND s.folder_id IS NOT ?`
+      )
+      .get(folderId, folderId).n;
+  }
+
+  hiddenNoteIds() {
+    return this.db
+      .prepare("SELECT id FROM notes WHERE combined_into_note_id IS NOT NULL")
+      .all()
+      .map((row) => row.id);
   }
 
   createAgentConversation(title = "Untitled", noteId = null) {
@@ -2625,7 +2942,7 @@ class DatabaseManager {
         SELECT n.*
         FROM notes n
         JOIN notes_fts ON notes_fts.rowid = n.id
-        WHERE notes_fts MATCH ? AND n.deleted_at IS NULL
+        WHERE notes_fts MATCH ? AND ${visibleNoteSql("n")}
         ORDER BY notes_fts.rank
         LIMIT ?
       `
@@ -2684,7 +3001,7 @@ class DatabaseManager {
     const { from, to } = resolveDateRange(since, until);
     const cappedLimit = Math.max(1, Math.min(Number(limit) || 20, MAX_NOTE_SUMMARY_LIMIT));
 
-    const where = ["n.deleted_at IS NULL"];
+    const where = [];
     const params = [];
     if (noteType) {
       where.push("n.note_type = ?");
@@ -2719,7 +3036,7 @@ class DatabaseManager {
                 ) AS has_unmapped_speakers
          FROM notes n
          LEFT JOIN folders f ON f.id = n.folder_id
-         WHERE ${where.join(" AND ")}
+         WHERE ${[visibleNoteSql("n"), ...where].join(" AND ")}
          ORDER BY n.created_at DESC
          LIMIT ?`
       )
@@ -2795,6 +3112,7 @@ class DatabaseManager {
       error.code = "NOT_FOUND";
       throw error;
     }
+    if (!isVisibleNote(note)) return { id: note.id, combinedInto: note.combined_into_note_id };
 
     const cappedChars = Math.max(1, Math.min(Number(maxChars) || 20000, MAX_NOTE_FIELD_CHARS));
     const { resolveNoteBody } = require("./noteBody");
@@ -2878,7 +3196,7 @@ class DatabaseManager {
     return this.db
       .prepare(
         `SELECT f.id, f.name, f.is_default,
-                (SELECT COUNT(*) FROM notes n WHERE n.folder_id = f.id AND n.deleted_at IS NULL) AS note_count
+                (SELECT COUNT(*) FROM notes n WHERE n.folder_id = f.id AND ${visibleNoteSql("n")}) AS note_count
          FROM folders f
          ORDER BY f.sort_order ASC, f.name ASC`
       )
@@ -2906,7 +3224,7 @@ class DatabaseManager {
     }
     if (noteId != null) {
       where.push(
-        "EXISTS (SELECT 1 FROM notes n WHERE n.calendar_event_id = e.id AND n.deleted_at IS NULL AND n.id = ?)"
+        `EXISTS (SELECT 1 FROM notes n WHERE n.calendar_event_id = e.id AND ${visibleNoteSql("n")} AND n.id = ?)`
       );
       params.push(noteId);
     }
@@ -2930,7 +3248,7 @@ class DatabaseManager {
         `SELECT e.id, e.summary, e.start_time, e.end_time, e.is_all_day, e.status,
                 e.organizer_email, e.hangout_link, e.attendees,
                 (SELECT n.id FROM notes n
-                  WHERE n.calendar_event_id = e.id AND n.deleted_at IS NULL
+                  WHERE n.calendar_event_id = e.id AND ${visibleNoteSql("n")}
                   ORDER BY n.id LIMIT 1) AS linked_note_id
          FROM calendar_events e
          ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
@@ -2975,7 +3293,7 @@ class DatabaseManager {
       throw error;
     }
 
-    const where = ["n.deleted_at IS NULL"];
+    const where = [];
     const params = [];
     if (from) {
       where.push("datetime(n.created_at) >= datetime(?)");
@@ -3004,7 +3322,7 @@ class DatabaseManager {
                       WHERE d.gap_ms IS NOT NULL AND d.gap_ms >= 0)
                   ) AS duration_seconds
              FROM notes n
-            WHERE ${where.join(" AND ")}
+            WHERE ${[visibleNoteSql("n"), ...where].join(" AND ")}
          )
          SELECT bucket,
                 COUNT(*) AS notes,
@@ -3020,7 +3338,7 @@ class DatabaseManager {
     const result = { group_by: groupBy, buckets };
 
     if (bySpeaker) {
-      const speakerWhere = ["s.speaker_name IS NOT NULL", "n.deleted_at IS NULL"];
+      const speakerWhere = ["s.speaker_name IS NOT NULL"];
       const speakerParams = [];
       if (from) {
         speakerWhere.push("datetime(n.created_at) >= datetime(?)");
@@ -3039,7 +3357,7 @@ class DatabaseManager {
                            ELSE length(trim(s.text)) - length(replace(trim(s.text), ' ', '')) + 1 END) AS words
            FROM transcript_segments s
            JOIN notes n ON n.id = s.note_id
-           WHERE ${speakerWhere.join(" AND ")}
+           WHERE ${[visibleNoteSql("n"), ...speakerWhere].join(" AND ")}
            GROUP BY s.speaker_name
            ORDER BY segments DESC
            LIMIT ?`
@@ -3081,7 +3399,7 @@ class DatabaseManager {
     const cappedOffset = Math.max(0, Number(offset) || 0);
     const context = Math.max(0, Math.min(Number(contextSegments) || 0, MAX_SEGMENT_CONTEXT));
 
-    const where = ["n.deleted_at IS NULL"];
+    const where = [];
     const params = [];
 
     if (ftsQuery) {
@@ -3123,7 +3441,7 @@ class DatabaseManager {
          FROM transcript_segments s
          ${join}
          JOIN notes n ON n.id = s.note_id
-         WHERE ${where.join(" AND ")}
+         WHERE ${[visibleNoteSql("n"), ...where].join(" AND ")}
          ${order}
          LIMIT ? OFFSET ?`
       )
@@ -3217,7 +3535,7 @@ class DatabaseManager {
   getNoteByCalendarEventId(eventId, excludeNoteId = null) {
     try {
       if (!this.db) throw new Error("Database not initialized");
-      const base = "SELECT * FROM notes WHERE calendar_event_id = ? AND deleted_at IS NULL";
+      const base = `SELECT * FROM notes WHERE calendar_event_id = ? AND ${visibleNoteSql()}`;
       if (excludeNoteId) {
         return this.db.prepare(`${base} AND id != ? LIMIT 1`).get(eventId, excludeNoteId) || null;
       }
@@ -3713,7 +4031,8 @@ class DatabaseManager {
       .prepare(
         "SELECT DISTINCT note_id FROM speaker_mappings WHERE profile_id = ? OR profile_id = ?"
       )
-      .all(winner.id, loser.id);
+      .all(winner.id, loser.id)
+      .filter((row) => isVisibleNote(this.getNote(row.note_id)));
 
     for (const row of relabelled) this._ensureSpeakerNamesRecord(row.note_id);
 
@@ -4042,7 +4361,7 @@ class DatabaseManager {
           `SELECT sm.note_id, sm.speaker_id
              FROM speaker_mappings sm
              JOIN notes n ON n.id = sm.note_id
-            WHERE sm.profile_id = ? AND n.deleted_at IS NULL`
+            WHERE sm.profile_id = ? AND ${visibleNoteSql("n")}`
         )
         .all(profileId);
 
@@ -4061,7 +4380,7 @@ class DatabaseManager {
           .prepare(
             `UPDATE speaker_mappings SET display_name = ?, origin = 'agent', confidence = NULL
               WHERE profile_id = ?
-                AND note_id IN (SELECT id FROM notes WHERE deleted_at IS NULL)`
+                AND note_id IN (SELECT id FROM notes WHERE ${visibleNoteSql()})`
           )
           .run(displayName, profileId);
 
@@ -4174,6 +4493,7 @@ class DatabaseManager {
         .prepare(
           `SELECT DISTINCT nse.note_id
           FROM note_speaker_embeddings nse
+          JOIN notes n ON n.id = nse.note_id AND ${visibleNoteSql("n")}
           LEFT JOIN speaker_mappings sm ON nse.note_id = sm.note_id AND nse.speaker_id = sm.speaker_id
           WHERE sm.note_id IS NULL`
         )
@@ -4280,3 +4600,4 @@ class DatabaseManager {
 DatabaseManager.USER_CONTEXT_DDL = USER_CONTEXT_DDL;
 
 module.exports = DatabaseManager;
+DatabaseManager.HIDDEN_FREEZE_EXEMPT = HIDDEN_FREEZE_EXEMPT;

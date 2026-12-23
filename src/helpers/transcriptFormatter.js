@@ -1,5 +1,6 @@
 const { i18nMain } = require("./i18nMain");
 const { resolveSpeakerLabel } = require("./speakerLabel");
+const { dividersFor } = require("./combinedDividers.js");
 
 function resolveSpeaker(seg, speakerMappings) {
   return resolveSpeakerLabel(
@@ -25,7 +26,12 @@ function mergeSegments(segments) {
     if (!seg.text?.trim()) continue;
     const ts = seg.timestamp || 0;
     const last = merged[merged.length - 1];
-    if (last && last.speaker === (seg.speaker || "") && ts - last.timestamp < 2) {
+    if (
+      last &&
+      last.speaker === (seg.speaker || "") &&
+      last.sourceNoteId === seg.sourceNoteId &&
+      ts - last.timestamp < 2
+    ) {
       last.text = last.text + " " + seg.text.trim();
       last.timestamp = ts;
     } else {
@@ -76,14 +82,35 @@ function extractMetadata(note) {
   return { title, dateStr, participants };
 }
 
-function formatTxt(note, segments, speakerMappings) {
+function dividerLabelsOf(note, merged, combinedSources) {
+  const labels = new Map();
+  if (!Array.isArray(combinedSources) || combinedSources.length === 0) return labels;
+  for (const divider of dividersFor(merged, combinedSources, note.transcript_origin_ms ?? null)) {
+    const time =
+      divider.startedAtMs == null
+        ? ""
+        : new Date(divider.startedAtMs).toLocaleTimeString(undefined, {
+            hour: "2-digit",
+            minute: "2-digit",
+          });
+    labels.set(
+      divider.index,
+      i18nMain.t("notes.combine.divider", { k: divider.k, title: divider.title, time })
+    );
+  }
+  return labels;
+}
+
+function formatTxt(note, segments, speakerMappings, combinedSources) {
   const merged = mergeSegments(segments);
   const { title, dateStr, participants } = extractMetadata(note);
+  const dividers = dividerLabelsOf(note, merged, combinedSources);
 
   const lines = [title, dateStr];
   if (participants.length) lines.push(`Participants: ${participants.join(", ")}`);
   lines.push("", "──────────────────────────────────", "");
-  for (const seg of merged) {
+  for (const [index, seg] of merged.entries()) {
+    if (dividers.has(index)) lines.push(`── ${dividers.get(index)} ──`, "");
     lines.push(`[${formatTimestamp(seg.timestamp)}] ${resolveSpeaker(seg, speakerMappings)}:`);
     lines.push(seg.text);
     lines.push("");
@@ -134,14 +161,16 @@ function formatJson(note, segments, speakerMappings) {
   );
 }
 
-function formatMd(note, segments, speakerMappings) {
+function formatMd(note, segments, speakerMappings, combinedSources) {
   const merged = mergeSegments(segments);
   const { title, dateStr, participants } = extractMetadata(note);
+  const dividers = dividerLabelsOf(note, merged, combinedSources);
 
   const lines = [`# ${title}`, "", `**Date:** ${dateStr}`];
   if (participants.length) lines.push(`**Participants:** ${participants.join(", ")}`);
   lines.push("", "---", "");
-  for (const seg of merged) {
+  for (const [index, seg] of merged.entries()) {
+    if (dividers.has(index)) lines.push(`### ${dividers.get(index)}`, "");
     lines.push(`**${resolveSpeaker(seg, speakerMappings)}** \`${formatTimestamp(seg.timestamp)}\``);
     lines.push(`${seg.text}`, "");
   }

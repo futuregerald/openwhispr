@@ -1819,7 +1819,8 @@
       "deleteTitle": "Supprimer le dossier ?",
       "deleteDescription": "Cette action supprimera définitivement \"{{name}}\" et ses {{count}} note(s). Cette action est irréversible.",
       "deleteDescriptionEmpty": "Cette action supprimera définitivement \"{{name}}\". Cette action est irréversible.",
-      "deleteConfirm": "Supprimer le dossier et les notes"
+      "deleteConfirm": "Supprimer le dossier et les notes",
+      "deleteRestoresCombined": "{{count}} notes fusionnées de ce dossier rendront leurs appels d'origine."
     },
     "list": {
       "title": "Notes",
@@ -2245,6 +2246,72 @@
       "controlTooShort": "Cet enregistrement est trop court pour l’autocontrôle de l’IA : prenez ses réponses avec prudence.",
       "resume": "Reprendre la vérification",
       "confirmFirstRegenerated": "Première partie : le titre sera réécrit après la division"
+    },
+    "combine": {
+      "contentHeading": "Appel {{k}} · {{title}}",
+      "divider": "Appel {{k}} · {{title}} · {{time}}",
+      "speakerSuffix": "{{name}} ({{k}})",
+      "selection": {
+        "count": "{{count}} sélectionnés",
+        "combine": "Fusionner {{count}} appels",
+        "clear": "Effacer",
+        "startFromMenu": "Fusionner avec…",
+        "notMeeting": "Seules les notes de réunion peuvent être fusionnées",
+        "recording": "Une note encore en cours d'enregistrement ne peut pas être fusionnée"
+      },
+      "dialog": {
+        "title": "Fusionner des appels",
+        "intro": "Ces appels deviennent une seule note, avec chaque ligne dans l'ordre chronologique.",
+        "addCall": "Ajouter un appel…",
+        "addCallSearch": "Rechercher des réunions",
+        "addCallEmpty": "Aucune autre réunion trouvée",
+        "callLine": "{{time}} · {{length}} · {{speakers}} intervenants",
+        "remove": "Retirer",
+        "titleLabel": "Titre",
+        "titleFromCall": "Garder le titre d'un appel",
+        "titleCustom": "Saisir un titre",
+        "titlePlaceholder": "Titre de la note fusionnée",
+        "titleGenerate": "Rédige un titre pour moi",
+        "meetingType": "Type de réunion",
+        "noMeetingType": "Aucun type",
+        "folder": "Dossier",
+        "confirm": "Les notes d'origine sont conservées masquées. Utilisez Séparer à nouveau pour les restaurer.",
+        "submit": "Fusionner {{count}} appels",
+        "combining": "Fusion en cours…",
+        "done": "Appels fusionnés",
+        "failed": "Impossible de fusionner ces appels",
+        "undo": "Annuler l'action",
+        "cancel": "Annuler"
+      },
+      "ineligible": {
+        "count": "Choisissez entre 2 et 10 appels",
+        "notFound": "Cette note n'existe plus",
+        "notMeeting": "Ce n'est pas une note de réunion",
+        "hidden": "Fait déjà partie d'une note fusionnée",
+        "combinedWithSources": "Déjà fusionnée à partir d'autres appels ; séparez-la d'abord",
+        "recording": "Enregistrement en cours",
+        "pipeline": "Les notes ou le titre sont encore en cours de rédaction",
+        "timestamps": "Sa transcription n'a pas d'horodatage utilisable"
+      },
+      "header": {
+        "combinedFrom": "Fusionnée à partir de {{count}} appels",
+        "sources": "Appels d'origine",
+        "separate": "Séparer à nouveau",
+        "separateTitle": "Séparer en appels d'origine ?",
+        "separateConfirm": "La note fusionnée et tout ce que vous y avez modifié, y compris son chat, sont supprimés. Les notes d'origine reviennent exactement telles qu'elles étaient.",
+        "separateSplit": "Cette note a été divisée. Fusionnez ses parties ou supprimez-les pour restaurer les originaux.",
+        "separated": "Appels d'origine restaurés",
+        "separateFailed": "Impossible de séparer cette note"
+      },
+      "delete": {
+        "title": "Supprimer la note fusionnée ?",
+        "description": "Cette note a été fusionnée à partir de {{count}} appels.",
+        "restore": "Restaurer les appels d'origine",
+        "alsoDelete": "Supprimer aussi les {{count}} appels d'origine",
+        "keepHidden": "Garder les originaux masqués",
+        "confirm": "Supprimer",
+        "cancel": "Annuler"
+      }
     }
   },
   "dictionary": {

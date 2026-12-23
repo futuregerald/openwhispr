@@ -56,7 +56,8 @@ function createSearchDatabase() {
       id INTEGER PRIMARY KEY,
       title TEXT NOT NULL,
       content TEXT NOT NULL,
-      deleted_at TEXT
+      deleted_at TEXT,
+      combined_into_note_id INTEGER
     );
     CREATE VIRTUAL TABLE notes_fts USING fts5(title, content);
   `);

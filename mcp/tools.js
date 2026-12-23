@@ -211,7 +211,7 @@ const TOOLS = [
     tier: READ_TIER,
     untrusted: true,
     description:
-      "Read one note. By default returns the resolved body plus body_kind. Ask for raw layers explicitly with include. A transcript is returned as paged speaker-attributed segments; timestamp_kind says whether a segment's time is a wall clock ('absolute'), an offset into the recording ('relative') or unusable ('unknown') — never present a relative offset as a time of day. " +
+      "Read one note. By default returns the resolved body plus body_kind. Ask for raw layers explicitly with include. A transcript is returned as paged speaker-attributed segments; timestamp_kind says whether a segment's time is a wall clock ('absolute'), an offset into the recording ('relative') or unusable ('unknown') — never present a relative offset as a time of day. A note that was combined into another returns `combinedInto`; read that note instead. " +
       UNTRUSTED_NOTICE,
     inputSchema: {
       type: "object",

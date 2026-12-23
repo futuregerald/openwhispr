@@ -31,6 +31,14 @@ export const getNoteTool: ToolDefinition = {
         };
       }
 
+      if (note.combined_into_note_id != null) {
+        return {
+          success: true,
+          data: { id: note.id, combinedInto: note.combined_into_note_id },
+          displayText: `Note ${id} was combined into note ${note.combined_into_note_id}; read that note instead`,
+        };
+      }
+
       return {
         success: true,
         data: {

@@ -6,6 +6,11 @@ import { Input } from "../ui/input";
 import { computeSpeakerStats } from "../../helpers/speakerTalkTime";
 import { resolveSpeakerAuditionCue } from "../../helpers/speakerAuditionCue";
 import {
+  OWN_TRACKS,
+  auditionTrackKeys,
+  sourceAuditionSegments,
+} from "../../helpers/combinedAudition";
+import {
   toggleSpeakerSelection,
   toggleSelectAllSpeakers,
   getMergePrimaryId,
@@ -32,6 +37,8 @@ interface SpeakerPanelProps {
     speakerName?: string;
     speakerIsPlaceholder?: boolean;
     timestamp?: number;
+    sourceNoteId?: number;
+    sourceTimestamp?: number;
   }>;
   onFilterSpeaker: (speakerId: string | null) => void;
   activeSpeakerFilter: string | null;
@@ -51,6 +58,15 @@ interface SpeakerPanelProps {
 }
 
 const AUDITION_SECONDS = 8;
+
+interface AuditionTracks {
+  micUrl: string | null;
+  systemUrl: string | null;
+  micPath: string | null;
+  systemPath: string | null;
+  micDuration: number | null;
+  systemDuration: number | null;
+}
 
 const isPlayable = (url: string | null | undefined, path: string | null | undefined) =>
   Boolean(url) && !String(path ?? "").toLowerCase().endsWith(".pcm");
@@ -78,15 +94,10 @@ export default function SpeakerPanel({
   const [selectedForMerge, setSelectedForMerge] = useState<string[]>([]);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [auditionError, setAuditionError] = useState<string | null>(null);
-  const [tracksLoaded, setTracksLoaded] = useState(false);
-  const [tracks, setTracks] = useState<{
-    micUrl: string | null;
-    systemUrl: string | null;
-    micPath: string | null;
-    systemPath: string | null;
-    micDuration: number | null;
-    systemDuration: number | null;
-  } | null>(null);
+  const [loadedTracks, setLoadedTracks] = useState<{
+    noteId: number;
+    byKey: Record<string, AuditionTracks | null>;
+  }>({ noteId, byKey: {} });
   const audioRef = useRef<Record<"mic" | "system", HTMLAudioElement | null>>({
     mic: null,
     system: null,
@@ -94,18 +105,40 @@ export default function SpeakerPanel({
   const stopAtRef = useRef<number | null>(null);
   const pendingWriteRef = useRef<Promise<unknown>>(Promise.resolve());
 
+  const speakerStats = useMemo(
+    () => computeSpeakerStats(segments) as Speaker[],
+    [segments]
+  );
+  const trackKeys = useMemo(
+    () => auditionTrackKeys(segments, speakerStats.map((speaker) => speaker.id)),
+    [segments, speakerStats]
+  );
+  const wantedKeys = useMemo(() => [...new Set(trackKeys.values())].sort().join(","), [trackKeys]);
+  const tracksByKey = useMemo(
+    () => (loadedTracks.noteId === noteId ? loadedTracks.byKey : {}),
+    [loadedTracks, noteId]
+  );
+  const tracksLoaded = wantedKeys
+    .split(",")
+    .filter(Boolean)
+    .every((key) => key in tracksByKey);
+
   // Both durations are needed before a cue can say which track to seek, so both are probed.
   useEffect(() => {
     let cancelled = false;
     const api = (window as any).electronAPI;
+    const keys = wantedKeys.split(",").filter(Boolean);
     if (!api?.getNoteAudioPaths) {
-      setTracksLoaded(true);
+      setLoadedTracks({ noteId, byKey: Object.fromEntries(keys.map((key) => [key, null])) });
       return undefined;
     }
 
-    const load = async () => {
-      const paths = await api.getNoteAudioPaths(noteId).catch(() => null);
-      if (cancelled || !paths) return;
+    const loadOne = async (key: string): Promise<AuditionTracks | null> => {
+      const paths =
+        key === OWN_TRACKS
+          ? await api.getNoteAudioPaths(noteId).catch(() => null)
+          : await api.getNoteAudioPaths(noteId, Number(key)).catch(() => null);
+      if (!paths || paths.refused) return null;
 
       const durationOf = (url: string | null) =>
         new Promise<number | null>((resolve) => {
@@ -121,16 +154,22 @@ export default function SpeakerPanel({
         isPlayable(paths.micUrl, paths.micPath) ? durationOf(paths.micUrl) : null,
         isPlayable(paths.systemUrl, paths.systemPath) ? durationOf(paths.systemUrl) : null,
       ]);
+      return { ...paths, micDuration, systemDuration };
+    };
+
+    const load = async () => {
+      const entries = await Promise.all(
+        keys.map(async (key) => [key, await loadOne(key)] as const)
+      );
       if (cancelled) return;
-      setTracks({ ...paths, micDuration, systemDuration });
-      setTracksLoaded(true);
+      setLoadedTracks({ noteId, byKey: Object.fromEntries(entries) });
     };
 
     void load();
     return () => {
       cancelled = true;
     };
-  }, [noteId]);
+  }, [noteId, wantedKeys]);
 
   const stopAudition = () => {
     stopAtRef.current = null;
@@ -144,6 +183,7 @@ export default function SpeakerPanel({
   const handleAudition = (speakerId: string) => {
     if (playingId === speakerId) return stopAudition();
     const cue = auditionCues.get(speakerId);
+    const tracks = tracksByKey[trackKeys.get(speakerId) ?? OWN_TRACKS];
     const url = cue?.track === "mic" ? tracks?.micUrl : tracks?.systemUrl;
     if (!cue || !url) return;
 
@@ -177,10 +217,7 @@ export default function SpeakerPanel({
     );
   };
 
-  const speakers = useMemo(
-    () => computeSpeakerStats(segments) as Speaker[],
-    [segments]
-  );
+  const speakers = speakerStats;
 
   const speakerIds = useMemo(() => speakers.map((s) => s.id), [speakers]);
   const primaryId = getMergePrimaryId(selectedForMerge);
@@ -191,18 +228,21 @@ export default function SpeakerPanel({
 
   const auditionCues = useMemo(() => {
     const cues = new Map<string, ReturnType<typeof resolveSpeakerAuditionCue>>();
-    if (!tracks) return cues;
     for (const speaker of speakers) {
+      const key = trackKeys.get(speaker.id) ?? OWN_TRACKS;
+      const tracks = tracksByKey[key];
+      if (!tracks) continue;
+      const lines = key === OWN_TRACKS ? segments : sourceAuditionSegments(segments, Number(key));
       cues.set(
         speaker.id,
-        resolveSpeakerAuditionCue(segments, speaker.id, {
+        resolveSpeakerAuditionCue(lines, speaker.id, {
           micDuration: tracks.micDuration,
           systemDuration: tracks.systemDuration,
         })
       );
     }
     return cues;
-  }, [segments, speakers, tracks]);
+  }, [segments, speakers, trackKeys, tracksByKey]);
 
   const handleStartEdit = (speaker: Speaker) => {
     setEditingId(speaker.id);
@@ -317,6 +357,7 @@ export default function SpeakerPanel({
               </div>
               {(() => {
                 const cue = auditionCues.get(speaker.id);
+                const tracks = tracksByKey[trackKeys.get(speaker.id) ?? OWN_TRACKS];
                 const unavailable = isRecording
                   ? t("speakers.panel.auditionWhileRecording")
                   : !tracksLoaded

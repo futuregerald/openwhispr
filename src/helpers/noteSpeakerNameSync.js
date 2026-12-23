@@ -1,5 +1,6 @@
 const debugLogger = require("./debugLogger");
 const { digestGeneratedNotes } = require("./generatedNotesDigest");
+const { visibleNoteSql, isVisibleNote } = require("./noteVisibility");
 const {
   parseRecord,
   planRenames,
@@ -97,7 +98,7 @@ class NoteSpeakerNameSync {
     try {
       const rows = this._dbm.db
         .prepare(
-          "SELECT id FROM notes WHERE enhanced_speaker_names IS NOT NULL AND deleted_at IS NULL"
+          `SELECT id FROM notes WHERE enhanced_speaker_names IS NOT NULL AND ${visibleNoteSql()}`
         )
         .all();
       for (const row of rows) this._startupQueue.push(row.id);
@@ -137,7 +138,7 @@ class NoteSpeakerNameSync {
     try {
       const row = this._dbm.db
         .prepare(
-          "SELECT transcript, enhanced_speaker_names FROM notes WHERE id = ? AND deleted_at IS NULL"
+          `SELECT transcript, enhanced_speaker_names FROM notes WHERE id = ? AND ${visibleNoteSql()}`
         )
         .get(noteId);
       const record = row && parseRecord(row.enhanced_speaker_names);
@@ -181,7 +182,7 @@ class NoteSpeakerNameSync {
     return this._dbm.db
       .prepare(
         `SELECT id, title, enhanced_content, enhanced_generated_hash, title_generated_hash,
-                enhanced_speaker_names, transcript, deleted_at
+                enhanced_speaker_names, transcript, deleted_at, combined_into_note_id
            FROM notes WHERE id = ?`
       )
       .get(noteId);
@@ -219,7 +220,7 @@ class NoteSpeakerNameSync {
 
   _syncInTransaction(noteId, refreshAnchors) {
     const row = this._readNote(noteId);
-    if (!row || row.deleted_at) return { status: "missing" };
+    if (!isVisibleNote(row)) return { status: "missing" };
     const record = parseRecord(row.enhanced_speaker_names);
     if (!record) return { status: "no-record" };
 

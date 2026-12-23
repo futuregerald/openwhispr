@@ -1,5 +1,6 @@
 const { buildNoteSearchQuery } = require("./noteSearch");
 const { resolveDateRange } = require("./searchDateRange");
+const { visibleNoteSql } = require("./noteVisibility");
 
 const TIER_WEIGHTS = {
   email: 1,
@@ -154,7 +155,7 @@ function collectIdentities(db) {
       `SELECT s.speaker_name AS name, COUNT(*) AS segments, MAX(n.created_at) AS last_seen
        FROM transcript_segments s
        JOIN notes n ON n.id = s.note_id
-       WHERE s.speaker_name IS NOT NULL AND n.deleted_at IS NULL
+       WHERE s.speaker_name IS NOT NULL AND ${visibleNoteSql("n")}
        GROUP BY s.speaker_name`
     )
     .all();
@@ -185,7 +186,7 @@ function collectIdentities(db) {
 
   const attendeeRows = db
     .prepare(
-      "SELECT id, participants, created_at FROM notes WHERE participants IS NOT NULL AND deleted_at IS NULL"
+      `SELECT id, participants, created_at FROM notes WHERE participants IS NOT NULL AND ${visibleNoteSql()}`
     )
     .all();
 
@@ -388,7 +389,7 @@ function activity(db, options = {}) {
                 s.timestamp_kind, n.title AS note_title
          FROM transcript_segments s
          JOIN notes n ON n.id = s.note_id
-         WHERE s.speaker_name IN (${placeholders}) AND n.deleted_at IS NULL${dateWhere}
+         WHERE s.speaker_name IN (${placeholders}) AND ${visibleNoteSql("n")}${dateWhere}
          ORDER BY n.created_at DESC, s.seq ASC
          LIMIT ?`
       )
@@ -404,7 +405,7 @@ function activity(db, options = {}) {
           `SELECT n.id AS note_id, n.title AS note_title, n.created_at
            FROM notes n
            JOIN notes_fts ON notes_fts.rowid = n.id
-           WHERE notes_fts MATCH ? AND n.deleted_at IS NULL${dateWhere}
+           WHERE notes_fts MATCH ? AND ${visibleNoteSql("n")}${dateWhere}
            ORDER BY notes_fts.rank
            LIMIT ?`
         )
@@ -417,7 +418,7 @@ function activity(db, options = {}) {
       .prepare(
         `SELECT n.id AS note_id, n.title AS note_title, n.participants, n.created_at
          FROM notes n
-         WHERE n.participants IS NOT NULL AND n.deleted_at IS NULL${dateWhere}
+         WHERE n.participants IS NOT NULL AND ${visibleNoteSql("n")}${dateWhere}
          ORDER BY n.created_at DESC
          LIMIT ?`
       )

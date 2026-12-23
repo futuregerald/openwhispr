@@ -4,6 +4,7 @@ const { parseTranscriptSegments } = require("./transcriptSpeakerState.js");
 const { EPOCH_MS_FLOOR } = require("./repairNoteSegments.js");
 const { resolveSpeakerLabel } = require("./speakerLabel.js");
 const { i18nMain } = require("./i18nMain");
+const { isVisibleNote } = require("./noteVisibility");
 
 function readSpeakerMappings(db, noteId) {
   const rows = db
@@ -125,10 +126,12 @@ function clearNoteFromIndex(db, noteId) {
 
 function reshredNote(db, noteId) {
   const note = db
-    .prepare("SELECT transcript, transcript_origin_ms, deleted_at FROM notes WHERE id = ?")
+    .prepare(
+      "SELECT transcript, transcript_origin_ms, deleted_at, combined_into_note_id FROM notes WHERE id = ?"
+    )
     .get(noteId);
 
-  if (!note || note.deleted_at) {
+  if (!isVisibleNote(note)) {
     clearNoteFromIndex(db, noteId);
     return { skipped: false, removed: true, segmentCount: 0, mixedUnits: false };
   }

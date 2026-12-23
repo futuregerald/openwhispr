@@ -132,6 +132,33 @@ class JobStore {
     );
   }
 
+  activeJobNoteIds(noteIds) {
+    if (!noteIds || noteIds.length === 0) return new Set();
+    const placeholders = noteIds.map(() => "?").join(", ");
+    return new Set(
+      this.db
+        .prepare(
+          `SELECT DISTINCT json_extract(payload, '$.noteId') AS noteId FROM jobs
+           WHERE status IN ('${PENDING}', '${RUNNING}')
+             AND json_valid(payload)
+             AND json_extract(payload, '$.noteId') IN (${placeholders})`
+        )
+        .all(...noteIds)
+        .map((row) => row.noteId)
+    );
+  }
+
+  deleteJobsForNotes(noteIds) {
+    if (!noteIds || noteIds.length === 0) return 0;
+    const placeholders = noteIds.map(() => "?").join(", ");
+    return this.db
+      .prepare(
+        `DELETE FROM jobs
+         WHERE json_valid(payload) AND json_extract(payload, '$.noteId') IN (${placeholders})`
+      )
+      .run(...noteIds).changes;
+  }
+
   pending() {
     return this.db.prepare(`SELECT * FROM jobs WHERE status = '${PENDING}' ORDER BY id ASC`).all();
   }

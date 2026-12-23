@@ -154,12 +154,62 @@ export interface NoteItem {
   system_audio_path?: string | null;
   retranscribe_outcome?: string | null;
   transcript_origin_ms?: number | null;
-  transcript_origin_source?: "audio:system" | "first-segment" | "unanchored" | null;
+  transcript_origin_source?: "audio:system" | "first-segment" | "unanchored" | "combined" | null;
   split_parent_note_id?: number | null;
   slice_start_s?: number | null;
   slice_end_s?: number | null;
   call_split_dismissed?: number | null;
   recording_marks?: string | null;
+  combined_into_note_id?: number | null;
+  title_generated_hash?: string | null;
+}
+
+export type CombineDeleteOption = "restore" | "delete" | "keep";
+
+export type CombineTitleChoice =
+  { kind: "source"; noteId: number } | { kind: "custom"; text: string } | { kind: "generate" };
+
+export interface CombineProblem {
+  noteId: number | null;
+  reason: string;
+}
+
+export interface CombineEligibility {
+  ok: boolean;
+  problems?: CombineProblem[];
+}
+
+export interface CombineNotesResult {
+  success: boolean;
+  combinedNoteId?: number;
+  sourceIds?: number[];
+  reason?: string;
+  problems?: CombineProblem[];
+  error?: string;
+}
+
+export interface CombinedSource {
+  id: number;
+  title: string;
+  created_at: string;
+  audio_duration_seconds: number | null;
+  ordinal: number | null;
+}
+
+export interface CombinedSourcesInfo {
+  success: boolean;
+  noteId?: number;
+  isCombined?: boolean;
+  combinedInto?: number | null;
+  sources?: CombinedSource[];
+  canSeparate?: boolean;
+  separateBlocked?: "split" | null;
+  deleteOptions?: {
+    hiddenSourceCount: number;
+    options: CombineDeleteOption[];
+    defaultOption: CombineDeleteOption | null;
+    survivorId?: number | null;
+  };
 }
 
 export interface FolderItem {
@@ -522,11 +572,15 @@ declare global {
       deleteTranscriptionAudio: (id: number) => Promise<{ success: boolean }>;
       getAudioStorageUsage: () => Promise<{ fileCount: number; totalBytes: number }>;
       deleteAllAudio: () => Promise<{ deleted: number }>;
-      getNoteAudioPaths?: (noteId: number) => Promise<{
+      getNoteAudioPaths?: (
+        noteId: number,
+        sourceNoteId?: number
+      ) => Promise<{
         micPath: string | null;
         systemPath: string | null;
         micUrl: string | null;
         systemUrl: string | null;
+        refused?: boolean;
       }>;
       deleteNoteAudio?: (
         noteId: number
@@ -590,6 +644,20 @@ declare global {
       splitReviewResume?: (reviewId: string) => Promise<{ success: boolean }>;
       onSplitReviewProgress?: (callback: (event: SplitReviewProgress) => void) => () => void;
       dismissNoteCallSplit?: (noteId: number) => Promise<{ success: boolean; error?: string }>;
+      combineNotes?: (payload: {
+        sourceIds: number[];
+        title: CombineTitleChoice;
+        meetingTypeId?: number | null;
+        folderId?: number | null;
+      }) => Promise<CombineNotesResult>;
+      checkCombineEligibility?: (sourceIds: number[]) => Promise<CombineEligibility>;
+      separateCombinedNote?: (noteId: number) => Promise<{
+        success: boolean;
+        reason?: string;
+        restoredNoteIds?: number[];
+      }>;
+      getCombinedSources?: (noteId: number) => Promise<CombinedSourcesInfo>;
+      countFolderCombinedRestores?: (folderId: number) => Promise<number>;
       getNoteRetrySteps?: (noteIds: number[]) => Promise<{
         success: boolean;
         steps?: Record<number, string | null>;
@@ -693,7 +761,15 @@ declare global {
           expected_speaker_count?: number | null;
         }
       ) => Promise<{ success: boolean; note?: NoteItem }>;
-      deleteNote: (id: number) => Promise<{ success: boolean }>;
+      deleteNote: (
+        id: number,
+        options?: { originals?: CombineDeleteOption }
+      ) => Promise<{
+        success: boolean;
+        reason?: string;
+        combinedInto?: number;
+        restoredNoteIds?: number[];
+      }>;
       exportNote: (
         noteId: number,
         format: "txt" | "md"

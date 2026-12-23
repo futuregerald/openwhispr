@@ -1779,7 +1779,8 @@
       "deleteTitle": "Eliminare la cartella?",
       "deleteDescription": "Questa azione eliminerà definitivamente \"{{name}}\" e le sue {{count}} nota/e. Questa operazione non può essere annullata.",
       "deleteDescriptionEmpty": "Questa azione eliminerà definitivamente \"{{name}}\". Questa operazione non può essere annullata.",
-      "deleteConfirm": "Elimina cartella e note"
+      "deleteConfirm": "Elimina cartella e note",
+      "deleteRestoresCombined": "{{count}} note unite in questa cartella restituiranno le loro chiamate originali."
     },
     "list": {
       "title": "Note",
@@ -2205,6 +2206,72 @@
       "controlTooShort": "Questa registrazione è troppo breve per l’autoverifica dell’IA, quindi valuta con cautela le sue risposte.",
       "resume": "Riprendi il controllo",
       "confirmFirstRegenerated": "Prima parte: il titolo verrà riscritto dopo la divisione"
+    },
+    "combine": {
+      "contentHeading": "Chiamata {{k}} · {{title}}",
+      "divider": "Chiamata {{k}} · {{title}} · {{time}}",
+      "speakerSuffix": "{{name}} ({{k}})",
+      "selection": {
+        "count": "{{count}} selezionate",
+        "combine": "Unisci {{count}} chiamate",
+        "clear": "Deseleziona",
+        "startFromMenu": "Unisci con…",
+        "notMeeting": "Si possono unire solo note di riunione",
+        "recording": "Una nota ancora in registrazione non può essere unita"
+      },
+      "dialog": {
+        "title": "Unisci chiamate",
+        "intro": "Queste chiamate diventano un'unica nota, con ogni riga in ordine di tempo.",
+        "addCall": "Aggiungi una chiamata…",
+        "addCallSearch": "Cerca riunioni",
+        "addCallEmpty": "Nessun'altra riunione trovata",
+        "callLine": "{{time}} · {{length}} · {{speakers}} interlocutori",
+        "remove": "Rimuovi",
+        "titleLabel": "Titolo",
+        "titleFromCall": "Mantieni il titolo di una chiamata",
+        "titleCustom": "Scrivi un titolo",
+        "titlePlaceholder": "Titolo della nota unita",
+        "titleGenerate": "Scrivi tu un titolo",
+        "meetingType": "Tipo di riunione",
+        "noMeetingType": "Nessun tipo",
+        "folder": "Cartella",
+        "confirm": "Le note originali restano nascoste. Usa Separa di nuovo per ripristinarle.",
+        "submit": "Unisci {{count}} chiamate",
+        "combining": "Unione in corso…",
+        "done": "Chiamate unite",
+        "failed": "Impossibile unire queste chiamate",
+        "undo": "Annulla azione",
+        "cancel": "Annulla"
+      },
+      "ineligible": {
+        "count": "Scegli tra 2 e 10 chiamate",
+        "notFound": "Questa nota non esiste più",
+        "notMeeting": "Non è una nota di riunione",
+        "hidden": "Fa già parte di una nota unita",
+        "combinedWithSources": "È già unita da altre chiamate; separala prima",
+        "recording": "Registrazione in corso",
+        "pipeline": "Note o titolo ancora in scrittura",
+        "timestamps": "La trascrizione non ha orari utilizzabili"
+      },
+      "header": {
+        "combinedFrom": "Unita da {{count}} chiamate",
+        "sources": "Chiamate originali",
+        "separate": "Separa di nuovo",
+        "separateTitle": "Separare nelle chiamate originali?",
+        "separateConfirm": "La nota unita e tutto ciò che hai modificato al suo interno, chat compresa, viene rimosso. Le note originali tornano esattamente com'erano.",
+        "separateSplit": "Questa nota è stata divisa. Unisci le sue parti o eliminale per ripristinare gli originali.",
+        "separated": "Chiamate originali ripristinate",
+        "separateFailed": "Impossibile separare questa nota"
+      },
+      "delete": {
+        "title": "Eliminare la nota unita?",
+        "description": "Questa nota è stata unita da {{count}} chiamate.",
+        "restore": "Ripristina le chiamate originali",
+        "alsoDelete": "Elimina anche le {{count}} chiamate originali",
+        "keepHidden": "Mantieni nascosti gli originali",
+        "confirm": "Elimina",
+        "cancel": "Annulla"
+      }
     }
   },
   "dictionary": {

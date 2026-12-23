@@ -1779,7 +1779,8 @@
       "deleteTitle": "删除文件夹？",
       "deleteDescription": "这将永久删除「{{name}}」及其 {{count}} 条笔记。此操作无法撤销。",
       "deleteDescriptionEmpty": "这将永久删除「{{name}}」。此操作无法撤销。",
-      "deleteConfirm": "删除文件夹和笔记"
+      "deleteConfirm": "删除文件夹和笔记",
+      "deleteRestoresCombined": "此文件夹中的 {{count}} 条合并笔记将恢复其原始通话。"
     },
     "list": {
       "title": "笔记",
@@ -2205,6 +2206,72 @@
       "controlTooShort": "这段录音太短，无法进行 AI 自检，请谨慎看待它的回答。",
       "resume": "继续检查",
       "confirmFirstRegenerated": "第一部分：拆分后将重新生成标题"
+    },
+    "combine": {
+      "contentHeading": "通话 {{k}} · {{title}}",
+      "divider": "通话 {{k}} · {{title}} · {{time}}",
+      "speakerSuffix": "{{name}}（{{k}}）",
+      "selection": {
+        "count": "已选择 {{count}} 项",
+        "combine": "合并 {{count}} 个通话",
+        "clear": "清除",
+        "startFromMenu": "与…合并",
+        "notMeeting": "只能合并会议笔记",
+        "recording": "仍在录制的笔记无法合并"
+      },
+      "dialog": {
+        "title": "合并通话",
+        "intro": "这些通话将合并为一条笔记，所有内容按时间排序。",
+        "addCall": "添加通话…",
+        "addCallSearch": "搜索会议",
+        "addCallEmpty": "没有找到其他会议",
+        "callLine": "{{time}} · {{length}} · {{speakers}} 位发言人",
+        "remove": "移除",
+        "titleLabel": "标题",
+        "titleFromCall": "沿用某个通话的标题",
+        "titleCustom": "输入标题",
+        "titlePlaceholder": "合并后笔记的标题",
+        "titleGenerate": "帮我写一个标题",
+        "meetingType": "会议类型",
+        "noMeetingType": "无类型",
+        "folder": "文件夹",
+        "confirm": "原始笔记会被隐藏保存。使用“重新拆分”即可恢复。",
+        "submit": "合并 {{count}} 个通话",
+        "combining": "正在合并…",
+        "done": "通话已合并",
+        "failed": "无法合并这些通话",
+        "undo": "撤销",
+        "cancel": "取消"
+      },
+      "ineligible": {
+        "count": "请选择 2 到 10 个通话",
+        "notFound": "这条笔记已不存在",
+        "notMeeting": "不是会议笔记",
+        "hidden": "已属于一条合并笔记",
+        "combinedWithSources": "已由其他通话合并而成，请先拆分",
+        "recording": "仍在录制",
+        "pipeline": "笔记或标题仍在生成中",
+        "timestamps": "转录中没有可用的时间"
+      },
+      "header": {
+        "combinedFrom": "由 {{count}} 个通话合并",
+        "sources": "原始通话",
+        "separate": "重新拆分",
+        "separateTitle": "拆分为原始通话？",
+        "separateConfirm": "合并后的笔记以及你在其中做的所有修改（包括聊天）都会被删除。原始笔记会原样恢复。",
+        "separateSplit": "这条笔记已被分割。请合并或删除其各部分以恢复原始笔记。",
+        "separated": "已恢复原始通话",
+        "separateFailed": "无法拆分这条笔记"
+      },
+      "delete": {
+        "title": "删除合并的笔记？",
+        "description": "这条笔记由 {{count}} 个通话合并而成。",
+        "restore": "恢复原始通话",
+        "alsoDelete": "同时删除 {{count}} 个原始通话",
+        "keepHidden": "保持原始通话隐藏",
+        "confirm": "删除",
+        "cancel": "取消"
+      }
     }
   },
   "dictionary": {

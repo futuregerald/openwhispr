@@ -22,6 +22,7 @@ const { runNoteAction } = require("./noteActionRunner");
 const { segmentOffsetsSeconds } = require("./transcriptSegmentIndex");
 const { markZeroForNote } = require("./recordingMarks");
 const { noteAwaitsSplit } = require("./noteAwaitsSplit");
+const { combinedIntoOf } = require("./noteVisibility");
 const { formatUserContextBlock, fitUserContextBlock } = require("./userContextBlock.js");
 const { resolveSpeaker, buildSpeakerMappings } = require("./transcriptFormatter");
 const {
@@ -211,8 +212,9 @@ class PostCallPipelineManager {
   }
 
   async run(noteId, options = {}) {
-    this._emitStatus(noteId, "pipeline", "running");
     const note = this._db.getNote(noteId);
+    if (this._isHiddenNote(noteId, note)) return;
+    this._emitStatus(noteId, "pipeline", "running");
     if (!note) {
       this._emitStatus(noteId, "retranscribe", "error", "Note not found");
       return;
@@ -306,9 +308,20 @@ class PostCallPipelineManager {
     this._emitStatus(noteId, "pipeline", "complete");
   }
 
+  _isHiddenNote(noteId, note) {
+    if (combinedIntoOf(note) == null) return false;
+    debugLogger.info(
+      "Pipeline: skipped a note hidden inside a combined note",
+      { noteId, combinedInto: combinedIntoOf(note) },
+      "meeting"
+    );
+    return true;
+  }
+
   async runSingleStep(noteId, step, options = {}) {
-    this._emitStatus(noteId, "pipeline", "running");
     const note = this._db.getNote(noteId);
+    if (this._isHiddenNote(noteId, note)) return;
+    this._emitStatus(noteId, "pipeline", "running");
     if (!note) {
       this._emitStatus(noteId, step, "error", "Note not found");
       return;

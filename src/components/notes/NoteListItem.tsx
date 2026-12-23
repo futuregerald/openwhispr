@@ -10,6 +10,8 @@ import {
   ExternalLink,
   RefreshCw,
   Scissors,
+  Combine,
+  CheckCircle2,
 } from "lucide-react";
 import { splitEntryState } from "../../helpers/callSplitBannerState";
 import { Button } from "../ui/button";
@@ -37,7 +39,9 @@ const RE_NEWLINES = /\n+/g;
 interface NoteListItemProps {
   note: NoteItem;
   isActive: boolean;
-  onClick: () => void;
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  isSelected?: boolean;
+  onCombineWith?: (noteId: number) => void;
   onDelete: (id: number) => void;
   folders: FolderItem[];
   currentFolderId: number | null;
@@ -111,6 +115,8 @@ export default function NoteListItem({
   awaitingSplit = false,
   onSplit,
   isRecording = false,
+  isSelected = false,
+  onCombineWith,
 }: NoteListItemProps) {
   const { t } = useTranslation();
   const preview = stripMarkdown(note.content);
@@ -136,16 +142,23 @@ export default function NoteListItem({
     <button
       type="button"
       onClick={onClick}
+      data-note-row={note.id}
+      data-selected={isSelected ? "true" : undefined}
       {...dragHandlers}
       className={cn(
         "group relative w-full text-left px-3 py-2 cursor-pointer transition-all duration-150",
         "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/30",
-        isActive ? "bg-primary/6 dark:bg-primary/8" : "hover:bg-foreground/3 dark:hover:bg-white/3",
+        isSelected
+          ? "bg-primary/10 dark:bg-primary/14"
+          : isActive
+            ? "bg-primary/6 dark:bg-primary/8"
+            : "hover:bg-foreground/3 dark:hover:bg-white/3",
         isDragging && "opacity-40 scale-[0.97]"
       )}
     >
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-2">
+          {isSelected && <CheckCircle2 size={11} className="shrink-0 text-primary" />}
           <p
             className={cn(
               "text-xs truncate transition-colors duration-150 text-foreground",
@@ -307,6 +320,25 @@ export default function NoteListItem({
                       </DropdownMenuItem>
                     </>
                   )}
+                {onCombineWith && note.note_type === "meeting" && !isRecording && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      data-action="combine-with"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onCombineWith(note.id);
+                      }}
+                      className="text-xs gap-2 rounded-lg px-2.5 py-1.5 cursor-pointer focus:bg-foreground/5"
+                    >
+                      <Combine
+                        size={12}
+                        className="text-muted-foreground/80 dark:text-muted-foreground/60"
+                      />
+                      {t("notes.combine.selection.startFromMenu")}
+                    </DropdownMenuItem>
+                  </>
+                )}
                 {retryStep && onRetryPipeline && (
                   <>
                     <DropdownMenuSeparator />
